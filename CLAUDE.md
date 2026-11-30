@@ -59,25 +59,21 @@ Port my own copy of Papers, Please to run in the browser:
 
 ## Tooling state
 
-- REA 6.4.0 is registered for Claude Code, with the `reverse-engineer-anything`
-  skill installed. Use the connected server's actual tool list, not assumptions.
-  REA has no Unity IL2CPP-specific command, so name recovery and asset
-  extraction will need other tools.
+- REA is not used in this project (its Claude Code registration was removed
+  on 2026-11-30). Its `reverse-engineer-anything` skill may still be
+  installed for other projects: do not use it here. What was tried with it
+  is at the end of `docs/ghidra-workflow.md`.
 - Node 24.21. JDK 21 at
   `C:\Users\farha\AppData\Local\Programs\Eclipse Adoptium\jdk-21.0.6.7-hotspot`
   (`JAVA_HOME` points there).
 - Ghidra 12.1.4 is installed at `C:\tools\ghidra_12.1.4_PUBLIC`
-  (`GHIDRA_INSTALL_DIR` is set, and both paths are saved in the REA
-  registration). `rea doctor --provider ghidra` passes. Hopper cannot be
-  installed on Windows, so Ghidra is the only native engine, and REA's Windows
-  Ghidra support is experimental and read-only.
+  (`GHIDRA_INSTALL_DIR` is set). `GameAssembly.dll` is analysed by running
+  its `analyzeHeadless` directly (`docs/ghidra-workflow.md`). The analysed
+  project is saved in `decompiled/ghidra/`; scripts are in
+  `scripts/ghidra/`.
 - Il2CppDumper 6.7.46 is installed at `C:\tools\Il2CppDumper-6.7.46`. Its
   output for this game is in `dumps/il2cppdumper/`; see
   `docs/il2cpp-name-recovery.md`.
-- REA's Ghidra requests time out on `GameAssembly.dll` (the record is at the
-  end of `docs/ghidra-workflow.md`), so that DLL is analysed by running
-  Ghidra's `analyzeHeadless` directly. The analysed project is saved in
-  `decompiled/ghidra/`; scripts are in `scripts/ghidra/`.
 - In Claude Code's PowerShell tool, `JAVA_HOME` resolves to
   `C:\Program Files\Eclipse Adoptium\jre-21.0.4.7-hotspot` (a JRE), not the
   JDK above. Ghidra runs fine regardless; call `javap` and `jar` by their
@@ -112,9 +108,6 @@ Port my own copy of Papers, Please to run in the browser:
   encodes the songs with it.
 - Write docs and multi-line scripts with the file tools, not shell
   here-documents: quotes in the text have broken those repeatedly.
-- Setup references, only if a problem comes up:
-  - https://github.com/morluto/rea/blob/main/docs/installation.md
-  - https://github.com/morluto/rea/blob/main/docs/windows-ghidra-p0.md
 
 ## How to work
 

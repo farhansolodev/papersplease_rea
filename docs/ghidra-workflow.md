@@ -3,10 +3,10 @@
 How to get decompiled, named code out of `GameAssembly.dll`. Confirmed on
 2026-10-12.
 
-REA is not used for this DLL: its Ghidra requests time out after 5.5 minutes
-and the full analysis takes about 16 (the record is under "Dead end" at the
-end of this doc). Ghidra's command-line mode, `analyzeHeadless`, is run
-directly instead.
+Ghidra's command-line mode, `analyzeHeadless`, is run directly. REA, a tool
+that was tried first, is not used in this project: with its default settings
+its Ghidra requests timed out after 5.5 minutes, and the full analysis takes
+about 16 (the record is under "Dead end" at the end of this doc).
 
 ## 1. Analyse once (done; about 16 minutes)
 
@@ -396,8 +396,10 @@ After step 3, the same function reads
 
 ## Dead end: REA's Ghidra requests time out (resolved 2026-10-12)
 
-Moved here on 2026-10-14 from the former `STATUS.md`. Only the heading
-levels and one reference to this doc were changed.
+Moved here on 2026-10-14 from the former `STATUS.md`. Corrected on
+2026-11-30: it said that retrying could never succeed and that REA needed a
+longer timeout, but REA 6.4.0 already had a setting for that. REA was
+removed from the project the same day.
 
 ### Goal
 
@@ -410,19 +412,28 @@ names attached.
 Both parts work. See `docs/il2cpp-name-recovery.md` and
 this doc.
 
-### The dead end: REA cannot analyse GameAssembly.dll on this machine
+### The dead end: REA's default time limit is too short for GameAssembly.dll
 
 - `binary_overview` and `procedure_pseudo_code` both failed with
-  `provider_timeout` at 330,000 ms (5.5 minutes).
-- Cause, now measured: Ghidra's full analysis of this DLL takes 15.9 minutes.
-  REA only answers after the full analysis and discards its temporary
-  database on timeout, so retrying can never succeed.
+  `provider_timeout` at 330,000 ms (5.5 minutes), REA's default limit.
+- Likely cause: run directly, Ghidra's full analysis of this DLL took 15.9
+  minutes. REA only answers after the full analysis and discards its
+  temporary database on timeout, so retrying with the default limit starts
+  from nothing each time.
+- The limit can be raised with `REA_GHIDRA_STARTUP_TIMEOUT_MS` (read in the
+  installed 6.4.0 code on 2026-11-30; not tested). So it is not known
+  whether REA could have analysed this DLL. Claude Code's own limit on tool
+  calls might also have needed raising (not tested).
 - REA also reports `set_addresses_names` as unavailable on Windows ("Windows
-  Ghidra P0 does not admit database mutation"), so it could not show the
-  recovered names even if it finished.
+  Ghidra P0 does not admit database mutation"), so that tool could not have
+  added the recovered names to the analysis. The 6.4.0 code turns off its
+  Ghidra edits on Windows. REA's documentation, read on 2026-11-30, gives the
+  same limit, with no setting that turns them on; the 7.0.0 release notes
+  say Windows is still read-only. On Linux and macOS, REA can rename
+  functions through Ghidra.
 
-Do not retry REA's Ghidra tools on this DLL unless REA gains a longer timeout
-or a persistent database on Windows.
+A longer limit would not solve the renaming. The direct Ghidra runs do both,
+so the project does not need REA.
 
 ### What fixed it
 
@@ -431,5 +442,6 @@ Running Ghidra's `analyzeHeadless` directly with a project saved in
 
 ### Not tried (no longer needed)
 
-- A REA timeout or analyzer setting.
+- Raising REA's limit with `REA_GHIDRA_STARTUP_TIMEOUT_MS`, or changing an
+  analyzer setting.
 - Cpp2IL.

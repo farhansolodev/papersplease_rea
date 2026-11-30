@@ -14,6 +14,15 @@ below this header. "Tested" means it was actually run; otherwise write
 **Still broken / not tested:** be honest
 ```
 
+## 2026-11-30 REA removed from the project; its timeout record corrected
+
+**Changed:** `CLAUDE.md` ("Tooling state": the REA setup, its `rea doctor` and Hopper notes and its two setup links removed; one line says REA is not used here; the direct Ghidra note is now in the Ghidra entry), `docs/ghidra-workflow.md`, and the local, gitignored `.claude/settings.local.json` (two saved `rea` command permissions removed). The user removed REA's Claude Code registration; its npm package and skill are still installed and were left alone.
+**Why:** the project does not use REA. The user asked for it to be looked into, then removed here; they want it for a separate project later.
+**Tested how:** read the installed REA 6.4.0 code and, through a subagent, its public documentation; read this project's Claude Code connection logs for REA; started REA directly twice and ran `claude mcp get rea` before and after. After the edits: searched the project for REA, checked that the settings file is valid JSON, and read the diff. REA's longer limit was not tested.
+**Result:** the 5.5 minutes (330,000 ms) is only REA's default: `REA_GHIDRA_STARTUP_TIMEOUT_MS` changes it, so "retrying can never succeed" was wrong. Editing (renaming included) is still off on Windows. A separate problem, REA failing to connect: before the repeat checks, the logs from 2026-11-02 on held 12 connections (7 to 27 s) and 16 failures at Claude Code's 30 s limit; later direct starts replied in about 8.5 s. Why some starts are slower was not found. `claude mcp get rea` now finds no such server.
+**Docs corrected:** `ghidra-workflow.md` (the introduction and the dead end: retrying, the need for a longer timeout, the renaming limit, what was not tried). The 2026-10-12 entries below are left as written; where they say REA cannot analyse the DLL, that was only seen with its default limit. `PROGRESS.md` needed no change: its line about REA's timeouts is still true, and the next steps are the same. Searched the tracked files for "rea", "rea-agents", "reverse-engineer-anything" and "Hopper".
+**Still broken / not tested:** whether REA can analyse this DLL with a longer limit (no longer needed); REA 7.0.0.
+
 ## 2026-11-26 Milestone 4c: the rulebook moves (step 18)
 
 **Changed:** new `port/core/src/{paper,desk}.rs`, `scripts/reference/rulebook.py`. Edited: `port/core/src/{day,raster,pages,input,lib}.rs` (the rulebook in the day; a quad's `fade` and `clip`; `Gallery::sheet_index`), `port/core/tests/day.rs` (input per frame, the rulebook and cursor per frame, the paper sounds), `scripts/reference/{boothscreen,fontpage,deskmove}.py`, `scripts/build_assets/build_pack.py` (`Papers.xml`, `Facts.xml`, five rulebook pictures), `scripts/checks/web_offline_check.mjs` (step 1j; day references now in `m4c`), docs below. No download, no Ghidra run, no game launch.
