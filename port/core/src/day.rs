@@ -17,21 +17,24 @@
 //!
 //! Since milestone 4c the rulebook lies at its dock on the counter: it can
 //! be dragged closed, opened on the desk on its contents page, thrown, and
-//! sent back to its dock (`desk.rs`).
+//! sent back to its dock (`desk.rs`). Since milestone 4d its pages turn
+//! (`booth_paper.rs`).
 //!
-//! Not here yet: the border's figures (milestone 6), the rulebook's other
-//! pages (4d), the bulletin and the transcript (4e), the clock running and
-//! the stamp bar (4f), the booth's rules and travelers (milestone 5).
+//! Not here yet: the border's figures (milestone 6), the bulletin and the
+//! transcript (4e), the clock running and the stamp bar (4f), the booth's
+//! rules and travelers (milestone 5).
 
 use std::f64::consts::PI;
 
 use crate::aud::{AudioHost, Speaker};
+use crate::booth_paper::BoothPaper;
 use crate::button::{Background, Button, Look};
-use crate::desk::{DeskPaper, DeskPics, RULES_DOCK};
+use crate::desk::RULES_DOCK;
+use crate::facts::{paper_facts, rule_table};
 use crate::gdate;
 use crate::input::Input;
 use crate::pages::{Builder, Gallery};
-use crate::paper::{layout, mark_positions, read_papers, rulebook_page_mask, Nav};
+use crate::paper::{read_papers, rulebook_page_mask};
 use crate::picture::{Affine, Picture};
 use crate::raster::Quad;
 use crate::reveal_text::RevealText;
@@ -307,42 +310,21 @@ pub struct DayScreen {
     /// Every frame of the screen, shown or hidden (the papers' own clocks).
     ticks: u64,
     start_intro: Option<u32>,
-    rulebook: DeskPaper,
+    rulebook: BoothPaper,
 }
 
 /// The rulebook as the booth makes it (`Booth.engine_onPapersAdded`, the
-/// `Paper` constructor): its contents page laid out (the day has no page
-/// to open it to), its closed picture, at its dock.
-fn make_rulebook(gallery: &mut Gallery) -> Result<DeskPaper, String> {
+/// `Paper` constructor): closed at its dock, on its contents page (the day
+/// has no page to open it to).
+fn make_rulebook(gallery: &mut Gallery) -> Result<BoothPaper, String> {
     let papers_xml = gallery.data.get("Papers.xml").ok_or("Papers.xml is missing from the pack")?;
     let facts_xml = gallery.data.get("Facts.xml").ok_or("Facts.xml is missing from the pack")?;
     let (papers, sound_sets) = read_papers(papers_xml);
-    let paper = papers.iter().find(|p| p.id == "Rules").ok_or("no Rules paper in Papers.xml")?;
-    let nav = Nav { paper, mask: rulebook_page_mask(facts_xml, DAY1_RULES, DAY1_CONFISCATION) };
-    // Paper.setPage(0): the first page the paper has.
-    let index = (0..paper.pages.len()).find(|&i| nav.has_page(i)).ok_or("the rulebook has no page")?;
-    let file = format!("papers/{}", paper.pages[index].image);
-    let mut picture = gallery.pictures[gallery.picture(&file).ok_or_else(|| format!("{file} is missing from the pack"))?].clone();
-    let positions = mark_positions(&paper.pages[index], &mut picture, &mut || 0.0);
-    let g: &Gallery = gallery;
-    let size = |name: &str| g.picture(&format!("papers/{name}")).map(|i| (g.pictures[i].width as i32, g.pictures[i].height as i32));
-    let placed = layout(paper, index, &positions, &nav, g, &|_| String::new(), &size, false)?;
-    let outer_file = format!("papers/{}", paper.outer.as_deref().unwrap_or(""));
-    let outer = g.picture(&outer_file).ok_or_else(|| format!("{outer_file} is missing from the pack"))?;
-    let outer_size = (g.pictures[outer].width as f64, g.pictures[outer].height as f64);
-    let inner_size = (picture.width as f64, picture.height as f64);
-    let sounds = sound_sets.get(&paper.sounds).cloned().unwrap_or_default();
-    // The drag shadow: the page in black wherever it is not transparent.
-    let mut shadow = picture.clone();
-    for px in shadow.rgba.chunks_exact_mut(4) {
-        if px[3] != 0 {
-            px.copy_from_slice(&[0, 0, 0, 255]);
-        }
-    }
-    let page = gallery.made_picture("rules-page", |_| Ok(picture))?;
-    let shadow = gallery.made_picture("rules-shadow", |_| Ok(shadow))?;
-    let pics = DeskPics { outer, page, shadow };
-    Ok(DeskPaper::docked(RULEBOOK_ENT, outer_size, inner_size, RULES_DOCK, pics, placed, sounds))
+    let def = papers.into_iter().find(|p| p.id == "Rules").ok_or("no Rules paper in Papers.xml")?;
+    let mask = rulebook_page_mask(facts_xml, DAY1_RULES, DAY1_CONFISCATION);
+    let facts = paper_facts(facts_xml, "Rules");
+    let sounds = sound_sets.get(&def.sounds).cloned().unwrap_or_default();
+    BoothPaper::docked(gallery, RULEBOOK_ENT, def, mask, &facts, &rule_table(DAY1_RULES), RULES_DOCK, sounds)
 }
 
 impl DayScreen {
@@ -519,7 +501,7 @@ impl DayScreen {
 
     /// The frame (counted from the screen's first) of `start-intro`.
     /// The rulebook, for the tests.
-    pub fn rulebook(&self) -> &DeskPaper {
+    pub fn rulebook(&self) -> &BoothPaper {
         &self.rulebook
     }
 
@@ -550,7 +532,7 @@ impl DayScreen {
         // The booth's children: the shutter moves with the game's clock.
         self.shutter.step(dt, &mut ShutterCtx { open_t: &mut self.open_t, switch: Some(&mut self.shutter_switch), speaker, audio });
         // Then the papers.
-        self.rulebook.update(dt, self.ticks, speaker, audio);
+        self.rulebook.desk.update(dt, self.ticks, speaker, audio);
 
         self.border_clock.update(dt);
         self.border.step(self.border_clock.dt, &mut BorderCtx { button: &mut self.outer_booth, time });
@@ -628,7 +610,7 @@ impl DayScreen {
             t.padding_y = 2;
         });
         // The papers.
-        self.rulebook.draw(&mut b, gallery);
+        self.rulebook.desk.draw(&mut b, gallery);
         // The console, moved to the end of the booth's children then.
         let cy = by + CONSOLE_Y;
         whole(&mut b, self.pics.console, 0.0, cy);

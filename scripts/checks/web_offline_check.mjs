@@ -39,7 +39,7 @@
 //      the last NEXT fades to the title at rest, Theme playing on;
 //   4f. the start of day 1 (milestone 4a, ?page=day): the opening card with
 //      the whole date, identical to the Python reference
-//      (extracted/previews/m4c since milestone 4c, made by
+//      (extracted/previews/m4d since milestone 4d, made by
 //      scripts/reference/boothscreen.py; skipped without it); then the booth
 //      uncovered, identical to the reference but for the blinking booth
 //      button; booth-intro started;
@@ -58,12 +58,22 @@
 //      on its page and dragged back over the counter it closes, and once
 //      let go it goes back to its dock (booth_normal again);
 //      paper-dragstart and paper-dragstop started;
+//   4i. the rulebook's pages (milestone 4d, on the same day page): opened on
+//      the desk again, "Basic Rules" clicked, then the next corner (the
+//      map), "Kolechia" on the map, the bookmark (the contents again): each
+//      page identical to the reference but for the cursor and the blinking
+//      button; paper-turnpage started;
 //   5. whether the page still starts with the network switched off, showing
 //      the same font page, and the title's Theme plays from the cache.
 //
-//   node scripts/checks/web_offline_check.mjs [port]     (server running)
+//   node scripts/checks/web_offline_check.mjs [port] [part]     (server running)
 //
-// Nothing is changed outside build/_browser_profile, which is deleted.
+// `part` is `day` (only 4f to 4i, the day page) or `rest` (everything else);
+// without it, everything. The two parts use browsers of their own, so they
+// can run at the same time, which takes about half as long.
+//
+// Nothing is changed outside build/_browser_profile (_day, _rest), which is
+// deleted.
 
 import { spawn, spawnSync } from 'node:child_process';
 import { existsSync, rmSync, mkdirSync, readFileSync } from 'node:fs';
@@ -73,15 +83,18 @@ import { fileURLToPath } from 'node:url';
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const PORT = process.argv[2] || '8080';
 const URL = `http://localhost:${PORT}/`;
-const DEBUG_PORT = 9333;
+const PART = process.argv[3] || 'all';
+if (!['all', 'day', 'rest'].includes(PART)) { console.error('the part is day or rest'); process.exit(1); }
+const DEBUG_PORT = { all: 9333, day: 9334, rest: 9335 }[PART];
 const REFERENCE = path.join(ROOT, 'extracted', 'previews', 'm1');
 const TITLE_REFERENCE = path.join(ROOT, 'extracted', 'previews', 'm1b', 'title.rgba');
 const SETTINGS_REFERENCE = path.join(ROOT, 'extracted', 'previews', 'm3b', 'settings_a.rgba');
 const INTRO_REFERENCE = path.join(ROOT, 'extracted', 'previews', 'm3c');
-const DAY_REFERENCE = path.join(ROOT, 'extracted', 'previews', 'm4c');
+const DAY_REFERENCE = path.join(ROOT, 'extracted', 'previews', 'm4d');
 const PAUSE_REFERENCE = path.join(ROOT, 'extracted', 'previews', 'm4b');
 const AUDIO = path.join(ROOT, 'extracted', 'audio');
-const PROFILE = path.join(ROOT, 'build', '_browser_profile');
+const PROFILE_NAME = `_browser_profile_${PART}`;
+const PROFILE = path.join(ROOT, 'build', PROFILE_NAME);
 const BROWSERS = [
   'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe',
   'C:/Program Files/Google/Chrome/Application/chrome.exe',
@@ -98,7 +111,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 // browser starts helper processes that outlive it and lock the folder).
 function stopProfileBrowsers() {
   spawnSync('powershell', ['-NoProfile', '-Command',
-    "Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -like '*_browser_profile*' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }"]);
+    `Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -like '*${PROFILE_NAME}*' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }`]);
 }
 stopProfileBrowsers();
 rmSync(PROFILE, { recursive: true, force: true, maxRetries: 10, retryDelay: 500 });
@@ -614,6 +627,57 @@ async function rulebook() {
   }
 }
 
+// Milestone 4d on the day page that rulebook() left (the rulebook at its
+// dock on its contents page; docs/milestone-4.md, 4d).
+async function rulebookPages() {
+  const BUTTON = [146, 65, 56, 38];
+  const at = async (x, y) => evaluate(`(() => { const r = document.querySelector('canvas').getBoundingClientRect();
+    return [r.x + (${x} + 0.5) * r.width / 570, r.y + (${y} + 0.5) * r.height / 320]; })()`);
+  const mouse = async (type, x, y) => {
+    const [px, py] = await at(x, y);
+    const extra = type === 'mouseMoved' ? {} : { button: 'left', clickCount: 1 };
+    await send('Input.dispatchMouseEvent', { type, x: px, y: py, ...extra });
+    await sleep(1500);
+  };
+  const shows = async (name, x, y, what) => {
+    const want = readFileSync(path.join(DAY_REFERENCE, name + '.rgba'));
+    const cursor = [x - 10, y - 4, 32, 34];
+    const t0 = Date.now();
+    for (;;) {
+      let d;
+      try { d = await differences(want); } catch (e) { d = { n: -1, box: e.message }; }
+      if (d.n === 0 || (d.n > 0 && [BUTTON, cursor].some((r) => within(d.box, r)))) {
+        console.log(`   ${what}: ${name}, ${d.n} bytes differ, in the blinking button or around the cursor`);
+        return;
+      }
+      if (Date.now() - t0 > 30000) throw new Error(`${name}: not reached (last: ${d.n} bytes differ in ${JSON.stringify(d.box)})`);
+      await sleep(200);
+    }
+  };
+  await evaluate('(window.ppStarts = [], 1)');
+  await mouse('mouseMoved', 126, 294);
+  await mouse('mousePressed', 126, 294);
+  await mouse('mouseMoved', 300, 250);
+  await mouse('mouseMoved', 400, 200);
+  await mouse('mouseReleased', 400, 200);
+  await shows('rulebook_open', 400, 200, 'on the desk again');
+  // The page lies at (277, 120); the same places as in the reference's script.
+  for (const [name, x, y, what] of [
+    ['page_basic', 447, 166, 'Basic Rules'],
+    ['page_map', 504, 270, 'the next corner'],
+    ['page_kolechia', 445, 144, 'Kolechia on the map'],
+    ['rulebook_open', 293, 128, 'the bookmark'],
+  ]) {
+    await mouse('mouseMoved', x, y);
+    await mouse('mousePressed', x, y);
+    await mouse('mouseReleased', x, y);
+    await shows(name, x, y, what);
+  }
+  const turns = (await evaluate('window.ppStarts')).filter((f) => f.startsWith('paper-turnpage')).length;
+  console.log(`   paper-turnpage started ${turns} times`);
+  if (turns !== 4) throw new Error('paper-turnpage did not start once a page');
+}
+
 async function waitFor(expression, what, ms = 60000) {
   const t0 = Date.now();
   while (Date.now() - t0 < ms) {
@@ -648,6 +712,7 @@ try {
   await send('Emulation.setFocusEmulationEnabled', { enabled: true });  // a headless page counts as focused and visible
   await send('Emulation.setDeviceMetricsOverride', { width: 1400, height: 900, deviceScaleFactor: 1, mobile: false });
 
+  if (PART !== 'day') {   // to the end of 1g
   console.log('1. first visit, the milestone 0 test card', URL);
   await send('Page.navigate', { url: URL + '?page=testcard' });
   await start('the game to start');
@@ -746,7 +811,11 @@ try {
     console.log('1g. SKIPPED: no reference intro pages in extracted/previews/m3c or title in m1b');
   }
 
-  if (existsSync(path.join(DAY_REFERENCE, 'card_full.rgba'))) {
+  }
+
+  if (PART === 'rest') {
+    console.log('1h to 1k. left to the part `day`');
+  } else if (existsSync(path.join(DAY_REFERENCE, 'card_full.rgba'))) {
     console.log('1h. the start of day 1 (milestone 4a)');
     await send('Emulation.setDeviceMetricsOverride', { width: 570, height: 320, deviceScaleFactor: 1, mobile: false });
     await dayStart();
@@ -756,16 +825,25 @@ try {
       if (existsSync(path.join(DAY_REFERENCE, 'rulebook_open.rgba'))) {
         console.log('1j. the rulebook (milestone 4c)');
         await rulebook();
+        if (existsSync(path.join(DAY_REFERENCE, 'page_basic.rgba'))) {
+          console.log('1k. the rulebook\'s pages (milestone 4d)');
+          await rulebookPages();
+        } else {
+          console.log('1k. SKIPPED: no reference pages in extracted/previews/m4d');
+        }
       } else {
-        console.log('1j. SKIPPED: no reference rulebook in extracted/previews/m4c');
+        console.log('1j. SKIPPED: no reference rulebook in extracted/previews/m4d');
       }
     } else {
       console.log('1i. SKIPPED: no reference pause screen in extracted/previews/m4b');
     }
   } else {
-    console.log('1h. SKIPPED: no reference day start in extracted/previews/m4c');
+    console.log('1h. SKIPPED: no reference day start in extracted/previews/m4d');
   }
 
+  if (PART === 'day') {
+    console.log('   RESULT: the day page passed (the part `day` only)');
+  } else {   // 1e to the end
   console.log('1e. the sound test page');
   await send('Emulation.setDeviceMetricsOverride', { width: 1400, height: 900, deviceScaleFactor: 1, mobile: false });
   await send('Page.navigate', { url: URL + '?page=sounds' });
@@ -877,7 +955,8 @@ try {
   await send('Page.navigate', { url: URL });
   await start('the title to start offline');
   await expectTheme('offline, from Cache Storage');
-  console.log('   RESULT: starts offline');
+  console.log('   RESULT: starts offline' + (PART === 'rest' ? ' (without the part `day`)' : ''));
+  }
 } catch (e) {
   console.log('   RESULT: FAILED -', e.message);
   process.exitCode = 1;
@@ -888,6 +967,6 @@ try {
   try {
     rmSync(PROFILE, { recursive: true, force: true, maxRetries: 10, retryDelay: 500 });
   } catch (e) {
-    console.log('   (could not delete build/_browser_profile yet:', e.code + ')');
+    console.log('   (could not delete the browser profile in build yet:', e.code + ')');
   }
 }

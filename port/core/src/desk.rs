@@ -7,7 +7,8 @@
 //! deskmove.py and deskpics.py) does the same frame by frame.
 //!
 //! Not here yet: the other reveals and the hide animations, the drawer,
-//! the wall, giving, following a link on a click (4d), the double click.
+//! the wall, giving, the double click. What a click on a mark does (since
+//! 4d) is in `booth_paper.rs`.
 //! All positions are in booth coordinates (the booth is at y 103).
 
 use crate::aud::{AudioHost, Speaker};
@@ -438,9 +439,20 @@ impl DeskPaper {
         self.shadow = self.placement == Placement::Inner && self.moved;
     }
 
-    /// `endCustomDrag`. A press that moved under 4 pixels is a click on the
-    /// mark under the cursor: following its link comes in 4d.
-    fn end_drag(&mut self, speaker: &mut Speaker, audio: &mut dyn AudioHost) {
+    /// `setInnerImage` and `addInnerVisual`: another page in place of the
+    /// open one. The paper stays where it is, its shadow hidden.
+    pub fn set_inner(&mut self, size: (f64, f64), page: usize, shadow: usize, placed: Vec<Placed>) {
+        self.inner = size;
+        self.pics.page = page;
+        self.pics.shadow = shadow;
+        self.placed = placed;
+        self.shadow = false;
+    }
+
+    /// `endCustomDrag`. A press that moved under 4 pixels is a click: the
+    /// mark under the pointer's last place is returned (by its index in
+    /// `placed`).
+    fn end_drag(&mut self, speaker: &mut Speaker, audio: &mut dyn AudioHost) -> Option<usize> {
         self.dragging = false;
         if self.moved {
             Self::play(&self.sounds.drag_stop, speaker, audio);
@@ -449,6 +461,10 @@ impl DeskPaper {
         self.touch.touching = false;
         self.shadow = false;
         self.drop_vel = 0.0;
+        if cheb_floor(self.drag_cur, self.drag_start) >= DRAG_CLICK_DIST {
+            return None;
+        }
+        self.visual_at((self.drag_cur.0, self.drag_cur.1 + BOOTH_Y)).flatten()
     }
 
     /// `DeskItem.update`, with the game's `dt`; `tick` counts every frame
@@ -528,8 +544,8 @@ impl DeskPaper {
         }
     }
 
-    /// `DeskItem.react`.
-    pub fn react(&mut self, input: &mut Input, speaker: &mut Speaker, audio: &mut dyn AudioHost) {
+    /// `DeskItem.react`. Returns the mark that was clicked, if one was.
+    pub fn react(&mut self, input: &mut Input, speaker: &mut Speaker, audio: &mut dyn AudioHost) -> Option<usize> {
         let rect = self.world_rect();
         let mut held = false;
         if let Some(p) = input.pointer_over(self.ent, &rect) {
@@ -560,8 +576,9 @@ impl DeskPaper {
             }
         }
         if self.dragging && !held {
-            self.end_drag(speaker, audio);
+            return self.end_drag(speaker, audio);
         }
+        None
     }
 
     /// The item's quads: the drag shadow, the open page and its marks, or
@@ -590,11 +607,9 @@ impl DeskPaper {
                 for v in &self.placed {
                     let (vx, vy) = (ox + v.x, oy + v.y);
                     match &v.visual {
-                        Visual::Image(name) => {
-                            if let Some(i) = gallery.picture(&format!("papers/{name}")) {
-                                let (w, h, src) = whole(i);
-                                push(i, vx, vy, w, h, src, 0xFFFF_FFFF, 1.0, clip);
-                            }
+                        Visual::Image(i) => {
+                            let (w, h, src) = whole(*i);
+                            push(*i, vx, vy, w, h, src, 0xFFFF_FFFF, 1.0, clip);
                         }
                         Visual::Text { text, font: id } => {
                             let Some(f) = gallery.font(id) else { continue };

@@ -14,9 +14,11 @@
 
 pub mod adpcm;
 pub mod aud;
+pub mod booth_paper;
 pub mod button;
 pub mod day;
 pub mod desk;
+pub mod facts;
 pub mod fade;
 pub mod font;
 pub mod game;

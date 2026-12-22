@@ -1,19 +1,19 @@
-//! Plays the start of day 1 (milestones 4a, 4b and 4c) frame by frame through
+//! Plays the start of day 1 (milestones 4a to 4d) frame by frame through
 //! the game and compares it with the Python reference's run: every frame's
 //! booth and border states, whether the opening card shows and its exact y,
 //! how many letters of the date are out, the booth button's look, the
 //! shutter's state and openT, the switch's look, whether the game is paused,
 //! the game clock; since 4c the rulebook's place, placement, state, drag
-//! and shadow and the cursor the parts chose; the frames on which the sounds
-//! start; seventeen pictures byte for byte. The reference's input, frame by
+//! and shadow and the cursor the parts chose, since 4d its page and page
+//! stack; the frames on which the sounds start; 29 pictures byte for byte. The reference's input, frame by
 //! frame (the mouse's place and button, Escape: the shutter switch clicked,
 //! Escape to pause, Escape to resume, the switch again, then the rulebook
-//! dragged closed, opened on the desk, thrown, dragged back, clicked), is
-//! played as real mouse and key presses. Needs two gitignored, game-derived
+//! dragged closed, opened on the desk, thrown, dragged back, clicked, then
+//! opened again and turned through all its pages by its links), is played as real mouse and key presses. Needs two gitignored, game-derived
 //! inputs; with either missing the test says so and passes without checking:
 //!
 //!     python -I scripts/build_assets/build_pack.py          -> build/assets/start.pack
-//!     python -I scripts/reference/boothscreen.py extracted/art/assets extracted/previews/m4c
+//!     python -I scripts/reference/boothscreen.py extracted/art/assets extracted/previews/m4d
 
 use std::path::{Path, PathBuf};
 
@@ -75,9 +75,9 @@ fn root() -> PathBuf {
 /// paused, the game clock, the booth's own clock.
 type Frame = (String, String, bool, f64, usize, String, String, f64, String, bool, f64, f64);
 
-/// The rulebook in one frame: x, y, placement, state, dragging, shadow; and
-/// the cursor the parts chose (none while paused).
-type Rulebook = (f64, f64, String, String, bool, bool, Option<String>);
+/// The rulebook in one frame: x, y, placement, state, dragging, shadow; the
+/// cursor the parts chose (none while paused); its page and page stack.
+type Rulebook = (f64, f64, String, String, bool, bool, Option<String>, i64, Vec<i64>);
 
 const SOUNDS: [&str; 14] = [
     "paper-totop",
@@ -99,7 +99,7 @@ const SOUNDS: [&str; 14] = [
 #[test]
 fn the_start_of_day_one_plays_as_the_reference_does() {
     let pack_path = root().join("build/assets/start.pack");
-    let out = root().join("extracted/previews/m4c");
+    let out = root().join("extracted/previews/m4d");
     let Ok(bytes) = std::fs::read(&pack_path) else {
         eprintln!("SKIPPED: {} not found", pack_path.display());
         return;
@@ -164,7 +164,8 @@ fn the_start_of_day_one_plays_as_the_reference_does() {
             game.time(),
             day.booth_time(),
         ));
-        let rb = day.rulebook();
+        let book = day.rulebook();
+        let rb = &book.desk;
         let paused = game.change_state() == State::Paused;
         rulebook.push((
             rb.pos.0,
@@ -189,6 +190,8 @@ fn the_start_of_day_one_plays_as_the_reference_does() {
                     Cursor::Hand => "HAND".to_string(),
                 })
             },
+            book.page() as i64,
+            book.stack().iter().map(|&p| p as i64).collect(),
         ));
         for (name, at) in &snapshots {
             if *at == frame {
@@ -233,6 +236,8 @@ fn the_start_of_day_one_plays_as_the_reference_does() {
                 Json::Str(c) => Some(c.clone()),
                 _ => None,
             },
+            f.get("rb_page").num().unwrap(),
+            f.get("rb_stack").list().iter().map(|p| p.num().unwrap()).collect(),
         );
         assert_eq!(rulebook[i], want_rb, "the rulebook and the cursor, frame {}", i + 1);
     }

@@ -2,13 +2,15 @@
 //! how one page is laid out (`data.Page.getInnerImageAndMarkPositions` and
 //! `play.day.PaperInnerVisuals`, docs/page-layout.md), as
 //! scripts/reference/pages.py does it. Since milestone 4c (the rulebook's
-//! contents page). Also the rulebook's page mask (`Facts.xml`'s
+//! contents page); fact pictures from files and `scale` since 4d. Also the rulebook's page mask (`Facts.xml`'s
 //! `<rulebook>`, docs/facts-xml-format.md) and which pages a paper has
 //! (`PaperNav`).
 //!
-//! Not here yet: fact pictures (`BoothEnv.getImage`), seals, a picture
-//! mark's `scale`, the touch padding (phone and tablet only), the rule and
-//! news renames of a fact id.
+//! Not here yet: the fact pictures that are drawn rather than read from a
+//! file (faces, fingerprints, the seal sheets), the empty pictures
+//! (`BLANK:WxH`, on the rulebook's later pages), seals, the touch padding
+//! (phone and tablet only). The rule renames of a fact id are the caller's
+//! (`booth_paper.rs`); the news renames are not here yet.
 
 use std::collections::HashMap;
 
@@ -55,6 +57,8 @@ pub struct Mark {
     pub wrap: i32,
     pub flow_pad: i32,
     pub side: usize,
+    /// A picture's size factor (1 as it is).
+    pub scale: f64,
     pub link: Option<String>,
     pub pos: Option<(f64, f64)>,
     pub pos2: Option<(f64, f64)>,
@@ -89,6 +93,9 @@ pub struct PaperDef {
     pub reveal: Option<String>,
     pub pages: Vec<Page>,
 }
+
+/// `BoothEnv.getImage`: a scale this close to 1 leaves the picture as it is.
+const SCALE_EPSILON: f64 = 0.0001;
 
 /// The mark attributes a paper and a page pass on to their marks.
 const INHERITED: [&str; 11] =
@@ -140,6 +147,7 @@ fn mark_from(attrs: &HashMap<String, String>) -> Option<Mark> {
         wrap: int("wrap"),
         flow_pad: int("flowpad"),
         side: int("side").max(0) as usize,
+        scale: a("scale").and_then(|v| v.trim().parse().ok()).unwrap_or(1.0),
         link: a("link").map(str::to_string),
         pos: a("pos").and_then(parse_point),
         pos2: a("pos2").and_then(parse_point),
@@ -330,8 +338,8 @@ pub fn mark_positions(page: &Page, picture: &mut Picture, random: &mut dyn FnMut
 pub enum Visual {
     /// A text in a font (by id).
     Text { text: Text, font: String },
-    /// A literal picture of `assets/papers/` (by file name).
-    Image(String),
+    /// A picture, by its index in the gallery.
+    Image(usize),
 }
 
 /// One visual of a page, named `MARK#<index>`, in the page's coordinates.
@@ -346,10 +354,28 @@ pub struct Placed {
     pub link: Option<String>,
 }
 
+/// The picture of a picture mark (`Mark.getImage` for a literal,
+/// `BoothEnv.getImage` for a fact whose value names a file), at the mark's
+/// `scale`: its index in the gallery. None for a text, for a fact with no
+/// value and for a file that is not there: the mark is then left out.
+/// `value` gives a fact's value.
+pub fn mark_picture(gallery: &mut Gallery, mark: &Mark, value: &dyn Fn(&str) -> Option<String>) -> Result<Option<usize>, String> {
+    let MarkKind::Image(name) = &mark.kind else { return Ok(None) };
+    let file = match name.strip_prefix('$') {
+        None => name.clone(),
+        Some(fact) => value(fact).unwrap_or_default(),
+    };
+    let Some(source) = gallery.picture(&format!("papers/{file}")) else { return Ok(None) };
+    if (mark.scale - 1.0).abs() <= SCALE_EPSILON {
+        return Ok(Some(source));
+    }
+    gallery.made_picture(&format!("{file}@{}", mark.scale), |g| Ok(g.pictures[source].scaled(mark.scale))).map(Some)
+}
+
 /// `PaperInnerVisuals`: the visuals of one page, in mark order. The
 /// fonts come from the gallery; `value_text(fact)` a fact's text
-/// (`BoothEnv.getLocalizedText`); `image_size(file)` a literal picture's
-/// size (none leaves the mark out). Fact pictures and seals are left out
+/// (`BoothEnv.getLocalizedText`); `pictures` each mark's picture
+/// ([`mark_picture`]; none leaves a picture mark out). Seals are left out
 /// (not needed yet).
 pub fn layout(
     paper: &PaperDef,
@@ -358,7 +384,7 @@ pub fn layout(
     nav: &Nav,
     gallery: &Gallery,
     value_text: &dyn Fn(&str) -> String,
-    image_size: &dyn Fn(&str) -> Option<(i32, i32)>,
+    pictures: &[Option<usize>],
     has_rulebook_tabs: bool,
 ) -> Result<Vec<Placed>, String> {
     let page = &paper.pages[page_index];
@@ -449,10 +475,8 @@ pub fn layout(
                 if name.starts_with("RulesTab") && !has_rulebook_tabs {
                     continue;
                 }
-                if fact.is_some() {
-                    continue; // fact pictures: not yet
-                }
-                let Some((w, h)) = image_size(name) else { continue };
+                let Some(picture) = pictures[index] else { continue };
+                let (w, h) = (gallery.pictures[picture].width as i32, gallery.pictures[picture].height as i32);
                 let (mut x, mut y) = (px, py);
                 match mark.flow {
                     Flow::Down => y = mark.flow_pad as f64 + bottom,
@@ -466,7 +490,7 @@ pub fn layout(
                 };
                 right = x + w as f64;
                 bottom = y + h as f64;
-                Placed { index, visual: Visual::Image(name.clone()), x, y, w, h, link: mark.link.clone() }
+                Placed { index, visual: Visual::Image(picture), x, y, w, h, link: mark.link.clone() }
             }
             MarkKind::Emblem(_) => continue, // seals: not yet
         };
@@ -485,7 +509,7 @@ mod tests {
   <page id="home" image="H.png" backcolor="0xe4e6bd">
     <mark text="One" link="one"/>
     <mark text="Two" link="two" side="1"/>
-    <mark image="X.png" pos="5 6"/>
+    <mark image="X.png" pos="5 6" scale="0.5"/>
     <mark image="N.png" link="#next" pos="1 2"/>
   </page>
   <page id="one" image="H.png" wrap="90"><mark text="$Rule0"/></page>
@@ -505,6 +529,7 @@ mod tests {
         assert_eq!((m.text_color, m.back_color, m.font.as_str()), (0xFF57_4848, 0xFFE4_E6BD, "f"));
         assert_eq!(p.pages[0].marks[1].side, 1);
         assert_eq!(p.pages[0].marks[2].pos, Some((5.0, 6.0)));
+        assert_eq!((p.pages[0].marks[1].scale, p.pages[0].marks[2].scale), (1.0, 0.5));
         assert_eq!(p.pages[1].marks[0].wrap, 90);
         assert_eq!(p.pages[1].marks[0].back_color, 0); // not passed from page 0
         assert_eq!(p.pages[1].marks[0].fact_id().as_deref(), Some("Rule0"));

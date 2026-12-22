@@ -156,8 +156,12 @@ its `$`, or `Emblem/<id>` for a seal; none for a literal. (`proxy` is not
 used here; it is for inspection, `getProxiedFactId`.) If the day's rule
 table has the fact id as a key (for example `Rule0` on the rule pages),
 the value it maps to is used instead; otherwise the same for the day's
-news renames (`News0` ..., `news-txt-format.md`). Not traced here: what
-the rule table holds.
+news renames (`News0` ..., `news-txt-format.md`). The rule table holds
+the day's rules in the order of their list in `Days.csv`: `Rule0` is the
+first (`days-csv-format.md`; read in the `Day` constructor for milestone
+4d, 2026-12-22; this said "not traced here"). On day 1 `Rule0` is
+`RuleNeedPassport`, `Rule1` is `RuleArstotzkaOnly`, and the other eight
+marks of the "Basic Rules" page have no text and are left out.
 
 **A text mark:**
 
@@ -288,7 +292,9 @@ documents, the Arstotzka token before and after the painting over.
   2026-10-16, `fact-pictures.md`. `EmblemLib.getEmblemImage`, the seal
   mark's picture, was also listed, but it had been read in full on
   2026-10-13: `emblems-and-bodies.md`.)
-- What the day's rule table maps (`Rule0` ...): for milestone 4d. Where
+- (What the day's rule table maps was listed here: known since
+  2026-12-22, "The mark's fact" above. What a click on a link does and
+  the page stack: `milestone-4.md`, "4d: The plan".) Where
   the page masks are set is known: the `BoothEnv` constructor sets
   `Rules/PageMask` (`traveler-creation.md`, from `Facts.xml`'s
   `<rulebook>`) and `addBulletinForDay` sets `Bulletin/PageMask`

@@ -14,6 +14,15 @@ below this header. "Tested" means it was actually run; otherwise write
 **Still broken / not tested:** be honest
 ```
 
+## 2026-12-22 Milestone 4d: the rulebook's pages (step 19)
+
+**Changed:** new `port/core/src/{booth_paper,facts}.rs`. Edited: `port/core/src/{day,desk,paper,picture,lib}.rs` (clicks, fact pictures, `scale`), `port/core/tests/day.rs` (page and page stack per frame), `scripts/reference/{rulebook,boothscreen}.py`, `scripts/build_assets/build_pack.py` (22 pictures), `scripts/checks/web_offline_check.mjs` (step 1k; an optional part, `day` or `rest`; day references now in `m4d`), docs below. No download, no Ghidra run, no game launch.
+**Why:** the next step of `PROGRESS.md`; the user said to start it.
+**Tested how:** `build_pack.py`; `boothscreen.py` into `extracted/previews/m4d`; every `pp_core` test program; three deliberate faults, one at a time (the page stack not cut, the click distance 6, the picture scale ignored); `build_web.py`; `web_offline_check.mjs 8080 day` and `8080 rest` at the same time (headless Edge); a look in the app's browser pane.
+**Result:** 114 unit tests pass (6 new); `tests/day.rs`: 1,750 frames, 104 sound starts, 29 pictures identical at the first run; each fault made it fail. Both browser parts passed at the first run (2 min 44 s and 3 min 43 s). In the pane the day started, but a drag was not taken in two attempts (the page ran slowly there). WebAssembly 26,585,988 bytes, start pack 2,196,461 (87 files).
+**Docs corrected:** `page-layout.md` (what the rule table holds was listed as not traced, twice), `DESIGN.md` (one "Decided by me" row), `milestone-4.md` (the parts table, the 4d plan and write-up, "Next: 4e"), `PROGRESS.md`. Searched `docs/` for "4d", "m4c", "rule table", "Rule0".
+**Still broken / not tested:** not tried by the user; nothing against the running game; `#back` and `#home` on a real page; later days' pages; Firefox; the sounds by ear.
+
 ## 2026-11-30 REA removed from the project; its timeout record corrected
 
 **Changed:** `CLAUDE.md` ("Tooling state": the REA setup, its `rea doctor` and Hopper notes and its two setup links removed; one line says REA is not used here; the direct Ghidra note is now in the Ghidra entry), `docs/ghidra-workflow.md`, and the local, gitignored `.claude/settings.local.json` (two saved `rea` command permissions removed). The user removed REA's Claude Code registration; its npm package and skill are still installed and were left alone.

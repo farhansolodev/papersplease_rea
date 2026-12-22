@@ -1,5 +1,5 @@
-"""The rulebook on the desk at the start of a day, milestone 4c
-(docs/milestone-4.md, "4c"): a play.day.booth.Paper and its DeskItem, as
+"""The rulebook on the desk at the start of a day, milestones 4c and 4d
+(docs/milestone-4.md, "4c" and "4d"): a play.day.booth.Paper and its DeskItem, as
 the booth makes it (Booth.engine_onPapersAdded, the Paper constructor) and
 as it reacts and moves each frame (DeskItem.react and update). Built on
 deskmove.py (the movement, docs/desk-movement.md), pages.py (the page
@@ -23,8 +23,12 @@ What is added here to those three:
   4 down), the page and its marks, or the closed picture, each cut to its
   clip rectangle (DeskItem.clip, updateClipRects).
 
-Left out (docs/milestone-4.md, 4c): following a link on a click (4d), the
-other papers (4e), the tilt draw, the double click (the inspect mode is not
+- since 4d its pages: a click on a mark with a link (Paper.onClick,
+  followLink), the page stack and the page change (setPage,
+  DeskItem.setInnerImage), the rule texts through the day's rule table
+  (BoothEnv.getRemappedFactId) and the facts of Facts.xml (factlib.py).
+
+Left out (docs/milestone-4.md): the other papers (4e), the tilt draw, the double click (the inspect mode is not
 on day 1).
 """
 
@@ -36,6 +40,7 @@ import xml.etree.ElementTree as ET
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import deskmove  # noqa: E402
 import deskpics  # noqa: E402
+import factlib  # noqa: E402
 import fontpage  # noqa: E402
 import layout as LAYOUT  # noqa: E402
 import pages  # noqa: E402
@@ -45,11 +50,9 @@ L = LAYOUT.DESKTOP
 BOOTH_Y = 103
 MAX_DT = 0.1
 SOUNDS = {"dragStart": "paper-dragstart", "dragStop": "paper-dragstop", "drop": "paper-dragstop",
-          "toTop": "paper-totop"}
+          "toTop": "paper-totop", "turnPage": "paper-turnpage"}
 SHADOW_OFFSET = (4, 4)
 SHADOW_ALPHA = 0.5
-PAGE = "made/rules-page"
-SHADOW = "made/rules-shadow"
 
 
 def page_mask(assets, rules, confiscation=""):
@@ -126,42 +129,132 @@ def clip_quad(q, clip):
     return q
 
 
+def rule_table(rules):
+    """The Day constructor's rule table: Rule0, Rule1, ... name the day's
+    rules in the order of its list (`rules` is that list, each followed by
+    ';')."""
+    return {"Rule%d" % i: name for i, name in enumerate(r for r in rules.split(";") if r)}
+
+
 class Rulebook:
     def __init__(self, assets, lib, pictures, rules, dt, sounds):
-        self.lib, self.pictures, self.sounds = lib, pictures, sounds
+        self.assets, self.lib, self.pictures, self.sounds = assets, lib, pictures, sounds
+        self.rule_table = rule_table(rules)
+        text = open(os.path.join(assets, "data", "Facts.xml"), encoding="utf-8").read()
+        self.facts = factlib.FactLib(text).fact_defs
+        self.source = pages.picture_source(assets, "Rules")
+        self.made_pages = {}
         paper = [p for p in pages.load(assets) if p.id == "Rules"][0]
         self.paper = paper
         self.mask = page_mask(assets, rules)
         self.nav = pages.Nav(paper, self.mask)
-        # Paper.setPage(0): the page picture is a copy; its marker pixels
-        # are painted over by the layout.
-        page_index = 0
-        while not self.nav.has_page(page_index):
-            page_index += 1
-        image = Image.open(os.path.join(assets, "papers", paper.pages[page_index].image)).convert("RGBA")
-        size = pages.literal_image_size(assets)
-        self.placed = pages.layout(paper, page_index, image, lib, nav=self.nav, image_size=size)
-        for v in self.placed:
+        self.page_stack = []
+        self.item = None
+        self.set_page(0)
+        outer = Image.open(os.path.join(assets, "papers", "RulesOuter.png")).convert("RGBA")
+        pictures["papers/RulesOuter.png"] = outer
+        dock = L["dockPoints"]["rules"]
+        self.item = deskmove.DeskItem(outer=outer.size, inner=self.pictures[self.page].size, dock=dock, reveal=("DOCKED",))
+        self.item.touch = TouchDrag(dt)
+        self.item.start_reveal()
+        self.drag_start_stage = None
+        self.frame = 0
+
+    # -- the pages (4d)
+
+    def value_text(self, fact):
+        """BoothEnv.getLocalizedText for a mark of the rulebook: the fact id
+        through the rule table, then the fact's text (none: empty)."""
+        definition = self.facts.get("Rules/" + self.rule_table.get(fact, fact))
+        return definition.val_loc if definition is not None else ""
+
+    def make_page(self, index):
+        """The page's picture (a copy, its marker pixels painted over), its
+        shadow and its visuals; made once. Returns (page name, shadow name,
+        visuals, {mark index: picture name})."""
+        if index in self.made_pages:
+            return self.made_pages[index]
+        path = os.path.join(self.assets, "papers", self.paper.pages[index].image)
+        image = Image.open(path).convert("RGBA")
+        placed = pages.layout(self.paper, index, image, self.lib, value_text=self.value_text, nav=self.nav,
+                              image_for=self.source)
+        names = {}
+        for v in placed:
             if v.kind == "image":
-                name = "papers/" + v.mark.image
-                if name not in pictures:
-                    pictures[name] = Image.open(os.path.join(assets, name)).convert("RGBA")
-        pictures[PAGE] = image
+                name = "made/rules-%d-mark-%d" % (index, v.index)
+                picture = Image.new("RGBA", (v.picture.width, v.picture.height))
+                picture.putdata([((c >> 16) & 255, (c >> 8) & 255, c & 255, c >> 24) for c in v.picture.px])
+                self.pictures[name] = picture
+                names[v.index] = name
+        page, shadow_name = "made/rules-page-%d" % index, "made/rules-shadow-%d" % index
+        self.pictures[page] = image
         shadow = image.copy()
         px = shadow.load()
         for y in range(shadow.height):
             for x in range(shadow.width):
                 if px[x, y][3] != 0:
                     px[x, y] = (0, 0, 0, 255)
-        pictures[SHADOW] = shadow
-        outer = Image.open(os.path.join(assets, "papers", "RulesOuter.png")).convert("RGBA")
-        pictures["papers/RulesOuter.png"] = outer
-        dock = L["dockPoints"]["rules"]
-        self.item = deskmove.DeskItem(outer=outer.size, inner=image.size, dock=dock, reveal=("DOCKED",))
-        self.item.touch = TouchDrag(dt)
-        self.item.start_reveal()
-        self.drag_start_stage = None
-        self.frame = 0
+        self.pictures[shadow_name] = shadow
+        self.made_pages[index] = (page, shadow_name, placed, names)
+        return self.made_pages[index]
+
+    def set_page(self, index):
+        """Paper.setPage: kept inside the paper, forward to a page the day has
+        (the last page if none follows), the page stack, then the item's new
+        picture and visuals. The item stays where it is."""
+        last = len(self.paper.pages) - 1
+        index = max(0, min(last, index))
+        while index < last and not self.nav.has_page(index):
+            index += 1
+        self.page_index = index
+        if index == 0:
+            self.page_stack = [0]
+        elif index in self.page_stack:
+            self.page_stack = self.page_stack[:self.page_stack.index(index) + 1]
+        else:
+            self.page_stack = self.page_stack + [index]
+        self.page, self.shadow, self.placed, self.mark_pictures = self.make_page(index)
+        if self.item is not None:                # DeskItem.setInnerImage
+            self.item.inner = self.pictures[self.page].size
+            self.item.shadow = False
+
+    def follow_link(self, link):
+        """Paper.followLink. The turning sound comes before the look-up of
+        the page, except for a page id the day has not (silent)."""
+        turn = lambda: self.item.events.append("sound turnPage")
+        count = len(self.paper.pages)
+        if link == "#next":
+            turn()
+            index = self.page_index + 1
+            while not self.nav.has_page(index) and index < count:
+                index += 1
+            if index < count:
+                self.set_page(index)
+        elif link == "#prev":
+            turn()
+            index = self.page_index - 1
+            while index >= 1 and not self.nav.has_page(index):
+                index -= 1
+            if index >= 0:
+                self.set_page(index)
+        elif link == "#home":
+            turn()
+            self.set_page(0)
+        elif link == "#back":
+            turn()
+            if len(self.page_stack) >= 2:
+                self.set_page(self.page_stack[-2])
+        elif link.startswith("#"):
+            raise ValueError("a link the booth handles: %s" % link)
+        else:
+            page_id = self.nav.existing_page_id(link)
+            if page_id is None:
+                return
+            turn()
+            for index, page in enumerate(self.paper.pages):
+                if page.id == page_id:
+                    self.set_page(index)
+                    break
 
     # -- the frame
 
@@ -237,8 +330,12 @@ class Rulebook:
                 p.capture(ent)
         if item.dragging and (p is None or not p.down):
             out = item.end_drag()
-            # A click (under 4 pixels): Paper.onClick follows a link (4d).
-            del out
+            if any(e.startswith("click") for e in out):
+                # getInnerVisualAt where the pointer last was, then
+                # Paper.onClick: a mark with a link is followed.
+                at = self.visual_at((self.drag_cur[0], self.drag_cur[1] + BOOTH_Y))
+                if at is not None and at[0] == "mark" and at[1].mark.link:
+                    self.follow_link(at[1].mark.link)
         self._sounds(item.events)
         item.events = []
 
@@ -268,14 +365,14 @@ class Rulebook:
             if item.shadow:
                 sc = deskpics.clip_rect(item.pos, SHADOW_OFFSET, item.inner, L["boothInnerClip"])
                 w, h = item.inner
-                q = fontpage.Quad(SHADOW, ox + SHADOW_OFFSET[0], oy + SHADOW_OFFSET[1], w, h, (0, 0, w, h),
+                q = fontpage.Quad(self.shadow, ox + SHADOW_OFFSET[0], oy + SHADOW_OFFSET[1], w, h, (0, 0, w, h),
                                   (1.0, 1.0, 1.0, SHADOW_ALPHA))
                 quads.append(clip_quad(q, clip_to_screen(sc)))
             w, h = item.inner
-            quads.append(clip_quad(fontpage.Quad(PAGE, ox, oy, w, h, (0, 0, w, h), 0xFFFFFFFF), clip))
+            quads.append(clip_quad(fontpage.Quad(self.page, ox, oy, w, h, (0, 0, w, h), 0xFFFFFFFF), clip))
             for v in self.placed:
                 if v.kind == "image":
-                    name = "papers/" + v.mark.image
+                    name = self.mark_pictures[v.index]
                     iw, ih = self.pictures[name].size
                     quads.append(clip_quad(fontpage.Quad(name, ox + v.x, oy + v.y, iw, ih, (0, 0, iw, ih),
                                                          0xFFFFFFFF), clip))
@@ -300,4 +397,5 @@ class Rulebook:
     def state(self):
         item = self.item
         return {"x": item.pos[0], "y": item.pos[1], "placement": item.placement, "state": item.state,
-                "dragging": item.dragging, "shadow": item.shadow}
+                "dragging": item.dragging, "shadow": item.shadow,
+                "page": self.page_index, "stack": list(self.page_stack)}

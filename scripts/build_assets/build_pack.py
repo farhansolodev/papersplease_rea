@@ -37,6 +37,11 @@ definition and its page mask; the English pack changes no text of the
 rulebook's contents page, and none of Facts.xml's <rulebook>) and the
 rulebook's closed picture, contents page, dot and two corner pictures as
 pictures/papers/<file name>.
+Milestone 4d adds the pictures of the rulebook's other pages of day 1: the
+page pictures, the home and previous corners, the seal sheets, the passport
+covers and the issuing-city note (the English pack changes none of the
+texts on them: its two changes in Facts.xml are the words for Gender and
+district).
 The English language pack is NOT
 applied here: of the 23 texts it changes none is in Text.xml, so Text.xml
 strings are the same with or without it (docs/milestone-1.md). Files it does
@@ -54,6 +59,7 @@ import xml.etree.ElementTree as ET
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 ASSETS = os.path.join(ROOT, "extracted", "art", "assets")
 DEFAULT_OUT = os.path.join(ROOT, "build", "assets", "start.pack")
+NATIONS = ["Obristan", "Antegria", "Republia", "UnitedFed", "Impor", "Kolechia", "Arstotzka"]
 PICTURES = ["Title.png", "PushButton.png", "SettingsButton.png", "CursorArrow.png", "CursorHand.png",
             "ScreenHeader.png", "SettingButtonOn.png", "SettingButtonOff.png", "SettingButtonPlus.png",
             "SettingButtonMinus.png",
@@ -63,7 +69,13 @@ PICTURES = ["Title.png", "PushButton.png", "SettingsButton.png", "CursorArrow.pn
             "StampBarBot.png", "CheckpointBack.png", "OuterBooth.png",
             "PushButtonRed.png", "ConfirmBox.png",
             "papers/RulesOuter.png", "papers/RulesInnerHome.png", "papers/RulesTocDot.png",
-            "papers/RulesGoHomeBase.png", "papers/RulesGoNext.png"]
+            "papers/RulesGoHomeBase.png", "papers/RulesGoNext.png",
+            "papers/RulesGoHome.png", "papers/RulesGoPrev.png",
+            "papers/RulesInnerBasic.png", "papers/RulesInnerMap.png", "papers/RulesInnerRegion.png",
+            "papers/RulesInnerRegionArstotzka.png", "papers/RulesInnerBooth.png", "papers/RulesInnerLast.png",
+            "papers/RuleIssuingCity.png"] + \
+           ["papers/DiploSeals%s.png" % n for n in NATIONS if n != "Arstotzka"] + \
+           ["papers/PassportOuter%s.png" % n for n in NATIONS]
 STRINGS = ["wrap_hyphen", "menu_story", "menu_endless", "created_by",
            "menu_settings", "menu_done", "menu_fullscreen", "menu_nudity", "menu_easy", "menu_easytip",
            "menu_dateformat", "menu_music", "menu_sound", "menu_next",

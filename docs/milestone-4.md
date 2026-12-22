@@ -13,7 +13,7 @@ step 16):
 | **4a** | The booth at the start of day 1 (`?page=day`): the opening card typing the date and falling away, the booth as its constructor builds it, the border's background and blinking booth button, the ambient sounds | **Built 2026-11-05** (below), tried by the user the same day |
 | **4b** | The shutter switch and the pause screen (Escape, RESUME, the settings rows, MAIN MENU and its confirm box) | **Built 2026-11-26** (below), not yet tried by the user |
 | **4c** | The rulebook moves: docked, dragged closed and open, thrown, back to its dock, opened on its contents page, its sounds | **Built 2026-11-26** (below), not yet tried by the user |
-| 4d | The rulebook's pages: links, page turns, every page of day 1 | Not started |
+| **4d** | The rulebook's pages: links, page turns, every page of day 1 | **Built 2026-12-22** (below), not yet tried by the user |
 | 4e | The day's other papers at the start: the bulletin open on the desk, the transcript | Not started |
 | 4f | The clock running, the stamp bar, stamping | Not started |
 | 5a, 5b | Travelers (milestone 5) | Not started |
@@ -711,11 +711,191 @@ Also:
   taken by the game either. Two attempts, then left to the headless
   check, whose real mouse events work.
 
-## Next: 4d
+## 4d: The plan (2026-12-22, written before building)
 
-The rulebook's pages: links and page turns (`Paper.onClick`,
-`followLink`, `turnPage`), the page stack (`#back`), every page day 1
-has (the rule texts through the day's rule table, the map, the region
-pages with their fact pictures, the booth page). Then 4e (the bulletin
-and the transcript at the day's start) and 4f (the clock running, the
-stamp bar, stamping).
+**Read first, whole functions:** `Paper.onClick`, `followLink`,
+`setPage`, `playSoundTurnPage`; `DeskItem.endCustomDrag` (its last part,
+the click), `react`, `setInnerImage`; `PaperNav`; `BoothEnv.getRemappedFactId`
+and `getLocalizedText`; `FactSet.getValueLocalizedText`,
+`WorldDef.getLocalized`; the `Day` constructor's rule table.
+
+**What happens, by the code:**
+
+1. **A click.** When a drag ends and the pointer is under 4 pixels from
+   where it was pressed (whole pixels, the larger of across and down), the
+   mark under the pointer is clicked, after the drag has ended (so after a
+   `paper-dragstop`, if it moved 2 or 3 pixels). The page itself, or a mark
+   without a link, does nothing.
+2. **Following a link** (a link is a page id, a comma list of them, or one
+   of four words):
+   - `#next`, `#prev`: the nearest page after or before this one that the
+     day has;
+   - `#home`: the first page;
+   - `#back`: the page before this one in the page stack;
+   - a page id: that page; from a list, the first the day has.
+   The turning sound (the sound set's `turnpage`, `paper-turnpage` here)
+   plays before the page is looked up, except for a page id the day does
+   not have, which is silent. The rulebook never uses `#home` or `#back`
+   (its corner names the page `home`).
+3. **The page stack**: page 0 empties it; a page already in it cuts it
+   back to that page; any other page is added.
+4. **The new page** takes the old one's place: the item's size, picture,
+   drag shadow and marks change, its position does not. The rulebook keeps
+   its page when it is closed and opened again.
+5. **The rule texts** (`$Rule0` to `$Rule9` on "Basic Rules"): the day's
+   rule table gives `Rule0` the first rule of the day's list, and so on;
+   the text is that rule's fact in `Facts.xml`. Day 1 has two; the other
+   eight marks have no text and are left out.
+6. **The region pages**: title, seals sheet, passport cover at half size,
+   the cities, the "issuing city" picture; Arstotzka has its districts
+   instead of seals. The cities and districts are lists in `Facts.xml`,
+   each name through its language table, one per line. A picture at a
+   `scale` other than 1 is scaled without blending.
+7. **The booth page** has no booth upgrades on day 1: only its picture and
+   corners. The **last** page has no `next` corner.
+
+Day 1 has 12 pages: contents, basic, map, seven regions, booth, last.
+
+**Checks planned:** unit tests (links, the stack, the rule names, the
+expanded facts, scaling); `boothscreen.py` extended with a walk through
+all twelve pages by every kind of link, a click that moves 3 pixels, a
+drag of 5 that must not turn the page, clicks on nothing, closing and
+reopening on the same page; the page number and stack compared every
+frame and each page byte for byte; a new step 1k in the browser check; a
+look in the app's pane.
+
+## 4d: How to try it
+
+From the project folder:
+
+```
+python -I scripts/build_web.py
+python -I scripts/serve.py 8080
+```
+
+Then open `http://localhost:8080/?page=day`, click "Click to start", wait
+for the black card to fall (about 6 seconds) and drag the rulebook from its
+slot on the console onto the desk. Then:
+
+1. **Click "Basic Rules"**: a page-turning sound, and the page shows two
+   rules on the left, "Entrant must have a passport" and "Arstotzkan
+   citizens only". The other eight places are empty bars.
+2. **Click the folded corner at the bottom right**: the next page, the map,
+   with eight dark name buttons. The corner at the bottom left goes back a
+   page.
+3. **Click a country** (for example Kolechia): its page, with its name, two
+   round seals, its passport cover and three issuing cities. Arstotzka
+   shows its eight districts instead of seals. "United" and "Federation"
+   are two buttons to the same page.
+4. **Click the bookmark at the top left**: the contents page again.
+5. **"Booth Info"**: a drawing of the booth and "No upgrades installed". The
+   page after it is the last one ("PROPERTY OF M.O.A."), which has no
+   corner at the bottom right.
+6. **Drag by a corner or a button** instead of clicking (4 pixels or more):
+   the book moves and the page does not turn.
+7. **Close the book** (drag it over the counter, let go) **and open it
+   again**: it is still on the page you left.
+
+There are 12 pages in all: contents, basic rules, map, seven countries,
+booth, last. The bulletin and the transcript are not there yet (4e).
+
+## 4d: What was built
+
+- `port/core/src/booth_paper.rs` (new): a paper with pages: what each link
+  does, which page is shown, the page stack, the turning sound, and every
+  page laid out when the paper is made.
+- `port/core/src/facts.rs` (new): a paper's facts from `Facts.xml`, with the
+  nations, cities and districts filled in, and the day's rule table.
+- `port/core/src/paper.rs`: pictures named by a fact, a mark's `scale`.
+  `picture.rs`: a picture scaled without blending.
+- `port/core/src/desk.rs`: a click is reported with the mark it hit; another
+  page can take the open one's place. `day.rs`: the rulebook made from these.
+- The start pack: 22 more pictures (six page pictures, two corners, the
+  issuing-city note, six seal sheets, seven passport covers).
+- `scripts/reference/rulebook.py`: the same in Python; `boothscreen.py`: a
+  walk through all twelve pages, 1,750 frames, 12 new pictures.
+- The browser check: step 1k, and an optional part (`day` or `rest`), so
+  that two halves can run at the same time.
+
+## 4d: Decisions (mine, reversible)
+
+- **All pages are laid out when the paper is made** (`DESIGN.md`, "Decided
+  by me"). Papers with something random on a page must not do this.
+- **The browser check can be run in two parts** with a browser each.
+  Without a part it runs everything in one go, as before.
+
+## 4d: Checks
+
+- `cargo test -p pp_core` (with `CARGO_HOME` set to `.cargo-home`): **114
+  unit tests** (6 new: the links, the page stack, a missing page, the
+  expanded facts, the rule table, half-size scaling), and the earlier
+  screens still identical to their references.
+- `tests/day.rs` against `boothscreen.py` (`extracted/previews/m4d`):
+  **1,750 frames** (new: the page number and the page stack every frame),
+  **104 sound starts**, **29 pictures** byte for byte (12 new: the eleven
+  pages after the contents, and the book opened again). Passed at the first
+  run. Three deliberate faults, one at a time, each made it fail: the stack
+  not cut (frame 1305), the click distance 6 for 4 (`page_impor`), the
+  half-size covers drawn whole (`page_kolechia`).
+- The Python reference and the port were written by the same reader from the
+  same code, so this shows they agree, not that the reading is right.
+- The browser check in headless Edge, both parts at the same time
+  (`... web_offline_check.mjs 8080 day`, 2 min 44 s, and `... 8080 rest`,
+  3 min 43 s): **both passed at the first run**. Step 1k, with real mouse
+  events: the rulebook opened on the desk, "Basic Rules", the next corner
+  (the map), "Kolechia" and the bookmark clicked, each page identical to
+  the reference but for the cursor and the blinking button;
+  `paper-turnpage` started four times.
+- A look in the app's browser pane: the day started and the rulebook lay at
+  its dock. Dragging did not work there (below).
+
+## 4d: Measurements
+
+- WebAssembly 26,585,988 bytes (19,772 more than 4c); start pack 2,196,461
+  bytes (87 files).
+
+## 4d: Findings (by the code; nothing compared with the game)
+
+- **The turning sound comes before the page is looked up**: `#next` with no
+  page after it would still sound. It cannot be reached in the rulebook,
+  whose corners are left out where there is no page.
+- **A click may move up to 3 pixels**, and at 2 or 3 the book also moves
+  with the hand: the page then turns with the drag's own sounds as well.
+- **The rulebook keeps its page** when closed, for the whole day.
+- **No page in `Papers.xml` has a `#back` or `#home` link** (searched).
+  The stack is kept all the same; whether code uses `#back` was not looked
+  up.
+- **No key turns a page**: `Paper.flipPageIfPossible` and
+  `goPrevPageIfPossible` exist, but no direct call to them was found in the
+  decompiled code (a call through a table of functions would not show).
+
+## 4d: Not tested
+
+- **By the user.**
+- Against the running game: the pages' look, the order of the sounds.
+- `#back` and `#home` on a real page (unit tests only).
+- Pages of later days (documents, confiscation, booth upgrades, the tabs):
+  their drawn pictures and empty pictures are not built.
+- Firefox; Chrome by hand; the sounds by ear.
+- Dragging and clicking by hand in the app's pane (below).
+
+## 4d: Dead ends and failures
+
+- **The app's pane still cannot drag**, as in 4c: even with the pane shown,
+  the page ran far below full speed (the opening card was still up after
+  17 seconds), and the pane's drag pressed and let go without the game
+  taking it. Two attempts, then left to the headless check. The likely
+  cause is that the app's window was not in view (not checked).
+- The reference's script first clicked 4 pixels beside the book's true
+  place after its two small drags (the slide after letting go was
+  forgotten); the clicks still hit, and the place was corrected.
+
+## Next: 4e
+
+The day's other papers at the start: the bulletin, open on the desk, and
+the transcript. Read first: `Booth.engine_onPapersAdded` again for both,
+`addBulletinForDay` (`papers-on-desk.md`), the bulletin's page mask and
+news renames (`News0` ..., `news-txt-format.md`), the reveals of papers that
+do not dock (`desk-movement.md`), which paper lies on top and takes the
+click (`desk-pictures.md`), and the transcript's page count. Then 4f (the
+clock running, the stamp bar, stamping).

@@ -7,7 +7,7 @@ the same quad rules as fontpage.py.
 
     python -I scripts/reference/boothscreen.py <assets dir> <out dir>
 
-for example `extracted/art/assets` and `extracted/previews/m4c` (gitignored).
+for example `extracted/art/assets` and `extracted/previews/m4d` (gitignored).
 It plays the first FRAMES frames and writes:
 
 - timeline.json: for every frame, the booth's and the border's states, the
@@ -92,7 +92,7 @@ from PIL import Image  # noqa: E402
 
 W, H = fontpage.W, fontpage.H
 DT = 1.0 / 60.0
-FRAMES = 1250
+FRAMES = 1750
 
 # Desktop layout values (booth-layout.md, scripts/reference/layout.py).
 BOOTH_Y = 103
@@ -121,7 +121,9 @@ WALK_LENGTH, WALK_SPEED = 60.0, 10.0   # Paths.xml `enter-right`, default speed
 SNAPSHOTS = ["card_typing", "card_full", "card_falling", "card_bounce", "booth_highlight", "booth_normal",
              "shutter_opening", "shutter_open", "shutter_closing",
              "rulebook_lifted", "rulebook_closed_drag", "rulebook_returning", "rulebook_opening", "rulebook_open",
-             "rulebook_thrown", "rulebook_closing", "rulebook_home"]
+             "rulebook_thrown", "rulebook_closing", "rulebook_home",
+             "page_basic", "page_map", "page_antegria", "page_arstotzka", "page_impor", "page_kolechia",
+             "page_obristan", "page_republia", "page_unitedfed", "page_booth", "page_last", "page_reopened"]
 MAX_DT = 0.1                     # app.Clock.maxDeltaTime
 
 # The input (milestone 4b), in frames after start-intro: what is pressed on
@@ -138,7 +140,7 @@ DOCK_AT = (126, 294)              # the middle of the rulebook at its dock (113,
 DAY1_RULES = "RuleNeedPassport;RuleArstotzkaOnly;"
 
 
-def rulebook_script():
+def rulebook_script(snaps):
     out = {}
 
     def hold(a, b, at, down):
@@ -172,13 +174,82 @@ def rulebook_script():
     hold(760, 762, DOCK_AT, False)
     hold(762, 764, DOCK_AT, True)                     # a click on it at its dock
     hold(764, 820, DOCK_AT, False)
+
+    # Milestone 4d: the pages. The rulebook is opened where it lay before
+    # (its page at 277, 120 on the screen); each click is 4 frames over the
+    # place, 3 pressed, 5 after. `snaps` gets the frame before the next one.
+    hold(820, 824, DOCK_AT, False)
+    hold(824, 828, DOCK_AT, True)
+    move(828, 858, DOCK_AT, (400, 200), True)
+    hold(858, 890, (400, 200), True)
+    hold(890, 900, (400, 200), False)
+    t = 900
+    page = (277, 120)
+    home, prev, nxt = (16, 8), (18, 150), (227, 150)
+
+    def click(at, snap=None, slip=0):
+        nonlocal t
+        x, y = page[0] + at[0], page[1] + at[1]
+        hold(t, t + 4, (x, y), False)
+        hold(t + 4, t + 5, (x, y), True)
+        hold(t + 5, t + 7, (x + slip, y), True)
+        hold(t + 7, t + 12, (x + slip, y), False)
+        t += 12
+        if snap:
+            snaps[t - 1] = snap
+    click((170, 46), "page_basic")                    # contents: Basic Rules
+    click((60, 30))                                   # a rule's text: no link, nothing
+    click(nxt)                                        # #next: the map
+    click(prev)                                       # #prev: basic again (the stack is cut)
+    click(nxt, "page_map")
+    click((120, 75))                                  # the map's picture: nothing
+    click((168, 24), "page_kolechia")                 # Kolechia
+    click(home)                                       # home: the contents
+    click((170, 63))                                  # Regional Map
+    click((85, 12), "page_obristan")                  # Obristan
+    click(prev)                                       # the page before in the book, Kolechia
+    click(prev)                                       # Impor
+    click(prev)                                       # Arstotzka
+    click(prev, "page_antegria")
+    click(prev)                                       # the map (in the stack: cut)
+    click((30, 118), "page_unitedfed")                # "United"
+    click(home)
+    click((170, 63))
+    click((205, 89), "page_arstotzka", slip=-3)       # 3 pixels while pressed: still a click
+    click(nxt, slip=-5)                               # 5: a drag, the page stays Arstotzka
+    # The two drags and their short slides moved the page 12 to the left.
+    page = (page[0] - 12, page[1])
+    click(nxt, "page_impor")
+    click(home)
+    click((170, 63))
+    click((70, 98), "page_republia")                  # Republia
+    click(nxt)                                        # the United Federation
+    click(nxt, "page_booth")
+    click(nxt, "page_last")
+    click(nxt)                                        # no next corner on the last page: nothing
+    click(prev)                                       # the booth page
+    # Closed and opened again: the page is kept.
+    grab = (page[0] + 120, page[1] + 80)
+    hold(t, t + 2, grab, False)
+    hold(t + 2, t + 4, grab, True)
+    move(t + 4, t + 24, grab, (90, 200), True)
+    hold(t + 24, t + 28, (90, 200), True)
+    hold(t + 28, t + 80, (90, 200), False)
+    t += 80
+    hold(t, t + 2, DOCK_AT, False)
+    hold(t + 2, t + 4, DOCK_AT, True)
+    move(t + 4, t + 24, DOCK_AT, (400, 200), True)
+    hold(t + 24, t + 50, (400, 200), True)
+    hold(t + 50, t + 60, (400, 200), False)
+    snaps[t + 59] = "page_reopened"
     return out
 
 
-RULEBOOK_SCRIPT = rulebook_script()
 RULEBOOK_SNAPS = {372: "rulebook_lifted", 395: "rulebook_closed_drag", 405: "rulebook_returning",
                   500: "rulebook_opening", 565: "rulebook_open", 603: "rulebook_thrown", 667: "rulebook_closing",
                   815: "rulebook_home"}
+
+RULEBOOK_SCRIPT = rulebook_script(RULEBOOK_SNAPS)
 
 
 # --- app.Interp ---------------------------------------------------------
@@ -735,6 +806,7 @@ def run(assets, lib, pictures, strings):
             "booth_time": day.booth_time,
             "rb_x": rb["x"], "rb_y": rb["y"], "rb_placement": rb["placement"], "rb_state": rb["state"],
             "rb_dragging": rb["dragging"], "rb_shadow": rb["shadow"],
+            "rb_page": rb["page"], "rb_stack": rb["stack"],
             "cursor": None if paused else inp.pointers[0].cursor,
         })
         name = None

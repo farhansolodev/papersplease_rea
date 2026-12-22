@@ -203,8 +203,38 @@ impl Picture {
     }
 }
 
+impl Picture {
+    /// `Image.transformed` without a turn (docs/fact-pictures.md): the
+    /// picture `scale` times as large, sizes rounded up, each pixel taken
+    /// from the source without blending; a pixel under half alpha stays
+    /// empty.
+    pub fn scaled(&self, scale: f64) -> Picture {
+        let size = |n: u32| (n as f64 * scale).ceil() as u32;
+        let mut out = Picture::filled(size(self.width), size(self.height), [0; 4]);
+        out.draw_affine(self, Affine::identity().scale(scale, scale));
+        out
+    }
+}
+
 impl Clone for Picture {
     fn clone(&self) -> Picture {
         Picture { width: self.width, height: self.height, rgba: self.rgba.clone() }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn half_size_takes_every_other_pixel() {
+        let mut p = Picture::filled(4, 3, [1, 2, 3, 255]);
+        p.set(2, 0, [9, 9, 9, 255]);
+        p.set(3, 0, [7, 7, 7, 255]); // not taken
+        p.set(0, 2, [5, 5, 5, 100]); // under half alpha: left empty
+        let h = p.scaled(0.5);
+        assert_eq!((h.width, h.height), (2, 2));
+        assert_eq!((h.texel(0, 0), h.texel(1, 0)), ([1, 2, 3, 255], [9, 9, 9, 255]));
+        assert_eq!((h.texel(0, 1), h.texel(1, 1)), ([0; 4], [1, 2, 3, 255]));
     }
 }
