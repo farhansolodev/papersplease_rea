@@ -1,6 +1,6 @@
 //! The game's random generator, `app.Rand` (docs/rand.md), and the shuffled
-//! order `app.ShuffledSequence` without its reshuffling (docs/traveler-build.md,
-//! "Shuffled sequences"). The same as scripts/reference/rand.py and
+//! order `app.ShuffledSequence` (docs/traveler-build.md, "Shuffled
+//! sequences"; its reshuffling since milestone 5a1). The same as scripts/reference/rand.py and
 //! cyclers.py. Milestone 3a needs them for `Sounds.xml`, whose sounds with
 //! several recordings each draw from one generator when the file is read.
 
@@ -58,27 +58,78 @@ pub fn make_shuffled(rand: &mut Rand, count: usize) -> Vec<usize> {
     array
 }
 
-/// `app.ShuffledSequence` with no reshuffling: hands out a shuffled order of
-/// 0..count, then starts it again.
+/// `getShuffledWithMaxSeparation`: a new order in which an item cannot come
+/// back soon after its place in the old one; one draw an item.
+fn reshuffled(array: &[usize], rand: &mut Rand) -> Vec<usize> {
+    let n = array.len();
+    let separation = (n as f64 * 0.5 - 1.0) as usize;
+    let mut out = Vec::with_capacity(n);
+    for i in 0..n {
+        let reach = n.min(n - separation + i);
+        let free: Vec<usize> = array[..reach].iter().copied().filter(|v| !out.contains(v)).collect();
+        let j = (free.len() as f64 * rand.next_float()) as usize;
+        out.push(free.get(j).copied().unwrap_or(0));
+    }
+    out
+}
+
+/// The orders a reshuffling sequence goes through before it starts over.
+const ORDERS: usize = 4;
+
+/// `app.ShuffledSequence`: hands out a shuffled order of 0..count, then
+/// starts it again, or goes on to the next of four orders.
 #[derive(Debug, Clone)]
 pub struct ShuffledSequence {
     array: Vec<usize>,
     cur: usize,
+    seed: i32,
+    /// None: always the same order; else how many times it was reshuffled.
+    reshuffles: Option<usize>,
 }
 
 impl ShuffledSequence {
     pub fn new(count: usize, seed: i32) -> ShuffledSequence {
-        ShuffledSequence { array: make_shuffled(&mut Rand::new(seed), count), cur: 0 }
+        ShuffledSequence { array: make_shuffled(&mut Rand::new(seed), count), cur: 0, seed, reshuffles: None }
+    }
+
+    pub fn reshuffling(count: usize, seed: i32) -> ShuffledSequence {
+        ShuffledSequence { reshuffles: Some(0), ..Self::new(count, seed) }
     }
 
     pub fn next(&mut self) -> usize {
         if self.cur >= self.array.len() {
             self.cur = 0;
+            if let Some(done) = self.reshuffles {
+                if done + 1 < ORDERS {
+                    self.reshuffles = Some(done + 1);
+                    let mut rand = Rand::new(self.seed.wrapping_add(done as i32 + 1));
+                    self.array = reshuffled(&self.array, &mut rand);
+                } else {
+                    self.reshuffles = Some(0);
+                    self.array = make_shuffled(&mut Rand::new(self.seed), self.array.len());
+                }
+            }
         }
         let value = self.array[self.cur];
         self.cur += 1;
         value
     }
+}
+
+/// `ArrayUtil.getRandomItem`: one draw; none if the draw is exactly 1.0.
+pub fn pick<'a, T>(rand: &mut Rand, items: &'a [T]) -> Option<&'a T> {
+    items.get((items.len() as f64 * rand.next_float()) as usize)
+}
+
+/// `app.Probability.select`: one of the values by its weight; one draw.
+pub fn pick_weighted<T: Clone>(rand: &mut Rand, choices: &[(T, f64)]) -> Option<T> {
+    let total: f64 = choices.iter().fold(0.0, |sum, (_, w)| sum + w);
+    let r = rand.next_float();
+    let mut running = 0.0;
+    choices.iter().find(|(_, w)| {
+        running += w;
+        r * total < running
+    }).map(|(v, _)| v.clone())
 }
 
 #[cfg(test)]

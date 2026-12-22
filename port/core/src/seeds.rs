@@ -17,6 +17,16 @@ pub fn day_seed(day: i32, story: i32) -> i32 {
     day.wrapping_mul(50).wrapping_add(story)
 }
 
+/// The generator the travelers' scripts draw from.
+pub fn travelers(day: i32, story: i32) -> Rand {
+    Rand::new(day_seed(day, story).wrapping_add(0x4000))
+}
+
+/// The booth's generator: the people, their papers and errors.
+pub fn booth(day: i32, story: i32) -> Rand {
+    Rand::new(day_seed(day, story).wrapping_sub(0x7FFF_F000))
+}
+
 /// The generator that fills up the day's news.
 pub fn news(day: i32, story: i32) -> Rand {
     Rand::new(day_seed(day, story).wrapping_add(0x1000))

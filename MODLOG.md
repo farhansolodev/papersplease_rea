@@ -14,6 +14,15 @@ below this header. "Tested" means it was actually run; otherwise write
 **Still broken / not tested:** be honest
 ```
 
+## 2026-12-22 Milestone 5a1: the traveler pipeline in Rust (step 22)
+
+**Changed:** new `docs/milestone-5.md`, `port/core/src/{haxemap,cyclers,script,errors,values,faces,person,booth_env}.rs`, `port/core/tests/travelers.rs`, `scripts/reference/travelerdump.py`. Edited: `port/core/src/{facts,rand,gdate,days,seeds,tabtree,lib}.rs`, `scripts/build_assets/build_pack.py`. No download, no game launch.
+**Why:** the next step after milestone 4; every later part of milestone 5 needs it.
+**Tested how:** `travelerdump.py` (five master seeds, ten travelers a day) against `tests/travelers.rs`; every `pp_core` test program; five deliberate faults; a browser build and both halves of the browser check.
+**Result:** 136 unit tests; 1,550 travelers equal. Four faults caught; the fifth (facts in file order) changes nothing with the game's data. Browser: the day page passed; the other half failed twice (a timeout beside heavy tests; the server stopped by my own script), then passed alone. WebAssembly 26,640,884 bytes, start pack 2,474,581 (138 files).
+**Docs corrected:** `PROGRESS.md`. No earlier finding was contradicted.
+**Still broken / not tested:** nothing of it is on the screen; not compared directly with the game; the English pack's changes to `Travelers.txt` and `Facts.xml` are not applied yet.
+
 ## 2026-12-22 Milestone 4f: the stamp bar (step 21); milestone 4 complete
 
 **Changed:** new `port/core/src/stamp_bar.rs`, `scripts/reference/{stampbar,stater}.py`. Edited: `port/core/src/{day,game,lib,stater}.rs`, `port/core/tests/{day,bulletin}.rs`, `scripts/reference/boothscreen.py`, `scripts/build_assets/build_pack.py` (five pictures), `scripts/checks/web_offline_check.mjs` (step 1m; references now in `m4f`), docs below. One read-only Ghidra 12.2 run (`DumpAssembly.java`). No download, no game launch.

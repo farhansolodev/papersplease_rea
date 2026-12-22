@@ -1,12 +1,19 @@
-//! The facts a paper is made with (`Facts.xml`'s `<paper>` elements,
-//! docs/facts-xml-format.md): each fact's written value, with the lists the
-//! file only names filled in. scripts/reference/factlib.py does the same.
-//! Since milestone 4d, for the rulebook's rule texts and region pages.
+//! `Facts.xml` as the game holds it (`data.FactLib` and `data.WorldDef`;
+//! docs/facts-xml-format.md): every document with its facts, the links by
+//! which one fact's value makes another wrong, and the world a traveler is
+//! made from (nations, purposes, papers they need). As
+//! scripts/reference/factlib.py and travspec.py. Written for milestone 4d
+//! (the rulebook's facts), the whole file since 5a1.
 //!
-//! Not here yet: what makes a fact invalid, citations, expiry ranges.
+//! Not here yet: the citations' texts, the confiscation rules, the token
+//! order.
 
 use std::collections::HashMap;
 
+use crate::cyclers::parse_int;
+use crate::haxemap::StringMap;
+use crate::rand::{pick, pick_weighted, Rand};
+use crate::script::{parse_float, split_and_trim};
 use crate::xmlscan::tags;
 
 /// One fact's value: `text` names a picture or is compared with other
@@ -18,52 +25,288 @@ pub struct FactValue {
     pub shown: String,
 }
 
-/// The facts of the paper `paper_id`, by fact id. A fact with `[NATIONS]`
-/// in its id stands for one fact per nation; `[ISSUINGCITIES]` in its
-/// value is that nation's cities and `[DISTRICTS]` the districts, each name
-/// through the language table, one per line.
+/// What an `<invalidate>` says: this fact makes the one at `path` wrong.
+#[derive(Debug, Clone, Default)]
+struct Link {
+    path: String,
+    when: Option<String>,
+    when_not: Option<String>,
+    nation: Option<String>,
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct FactDef {
+    pub id: String,
+    /// `<paper>/<id>` (`<paper>` for an empty id).
+    pub path: String,
+    pub value: FactValue,
+    /// Made again when the fact is put right.
+    pub editable: bool,
+    /// How a name is laid out.
+    pub format: Option<String>,
+    pub prefix: String,
+    /// The days an expiry date lies ahead, from and to.
+    range: (f64, f64),
+    links: Vec<Link>,
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct Document {
+    pub id: String,
+    pub facts: Vec<FactDef>,
+    /// Several may lie on the desk.
+    pub multi: bool,
+    pub money: i64,
+    /// `day` or `game`; none goes with its traveler.
+    pub stay: Option<String>,
+    /// The confusing facts it settles.
+    pub clears: Vec<String>,
+}
+
+#[derive(Debug, Clone)]
+struct Purpose {
+    id: String,
+    chance: f64,
+    rule: Option<String>,
+    nations: Vec<String>,
+    for_invalid: bool,
+}
+
+#[derive(Debug, Clone)]
+struct AutoPaper {
+    id: String,
+    rule: Option<String>,
+    purposes: Option<Vec<String>>,
+}
+
+#[derive(Debug, Clone)]
+pub struct Duration {
+    /// In months, as text.
+    pub value: String,
+    pub text: String,
+    purposes: String,
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct FactLib {
+    pub documents: Vec<Document>,
+    /// Name and issuing cities.
+    pub nations: Vec<(String, Vec<String>)>,
+    pub districts: Vec<String>,
+    pub jobs: Vec<String>,
+    pub vaccines: Vec<String>,
+    pub durations: Vec<Duration>,
+    pub speech_additional: f64,
+    pub hidden_additional: f64,
+    purposes: Vec<Purpose>,
+    auto_papers: Vec<AutoPaper>,
+    names: HashMap<String, String>,
+}
+
+impl FactLib {
+    pub fn parse(xml: &str) -> FactLib {
+        let mut lib = FactLib::default();
+        for tag in tags(xml) {
+            let get = |k: &str| tag.attr(k).unwrap_or("").to_string();
+            let some = |k: &str| tag.attr(k).map(str::to_string);
+            match tag.name.as_str() {
+                "nation" => lib.nations.push((get("name"), get("cities").split(';').map(str::to_string).collect())),
+                "purpose" => lib.purposes.push(Purpose {
+                    id: get("val"),
+                    chance: tag.attr("chance").map_or(1.0, parse_float),
+                    rule: some("rule"),
+                    nations: split_and_trim(&get("nations"), ' '),
+                    for_invalid: tag.attr("chooseforinvalid").is_none_or(|v| v == "true"),
+                }),
+                "autopaper" => lib.auto_papers.push(AutoPaper {
+                    id: get("id"),
+                    rule: some("rule"),
+                    purposes: tag.attr("purposes").map(|p| split_and_trim(p, ' ')),
+                }),
+                "duration" => lib.durations.push(Duration { value: get("val"), text: get("text"), purposes: get("purposes") }),
+                "district" => lib.districts.push(get("val")),
+                "job" => lib.jobs.push(get("val")),
+                "vaccine" => lib.vaccines.push(get("val")),
+                "loc" => {
+                    lib.names.insert(get("id"), get("val"));
+                }
+                "misc" => {
+                    lib.speech_additional = parse_float(&get("speechAdditionalErrorPerc"));
+                    lib.hidden_additional = parse_float(&get("hiddenAdditionalErrorPerc"));
+                }
+                "paper" => lib.documents.push(Document {
+                    id: get("id"),
+                    multi: tag.attr("multi") == Some("true"),
+                    money: parse_int(&get("money")),
+                    stay: some("stay"),
+                    ..Document::default()
+                }),
+                "fact" => {
+                    let Some(doc) = lib.documents.last_mut() else { continue };
+                    let id = get("id");
+                    let mut range = (10.0, 30.0);
+                    if let Some((low, high)) = tag.attr("range").and_then(|r| r.split_once(' ')) {
+                        range = (parse_float(low), parse_float(high));
+                    }
+                    let text = get("val");
+                    let shown = some("loc").unwrap_or_else(|| text.clone());
+                    doc.facts.push(FactDef {
+                        path: String::new(),
+                        id,
+                        value: FactValue { text, shown },
+                        editable: tag.attr("editable") == Some("true"),
+                        format: some("format"),
+                        prefix: get("prefix"),
+                        range,
+                        links: Vec::new(),
+                    });
+                }
+                // Attribute names are read as they are written: the file's
+                // `whennot` is not one the game knows.
+                "invalidate" => {
+                    let link = Link { path: get("path"), when: some("when"), when_not: some("whenNot"), nation: some("nation") };
+                    if let Some(fact) = lib.documents.last_mut().and_then(|d| d.facts.last_mut()) {
+                        fact.links.push(link);
+                    }
+                }
+                "clearconfusion" => {
+                    if let Some(doc) = lib.documents.last_mut() {
+                        doc.clears.push(get("path"));
+                    }
+                }
+                _ => {}
+            }
+        }
+        lib.expand();
+        lib
+    }
+
+    /// The facts that stand for one per nation, and the lists named in
+    /// values; then every fact's path.
+    fn expand(&mut self) {
+        let lines = |list: &[String]| list.iter().map(|n| self.shown_name(n)).collect::<Vec<_>>().join("\n");
+        let cities: Vec<(String, String)> = self.nations.iter().map(|(n, c)| (n.clone(), lines(c))).collect();
+        let districts = lines(&self.districts);
+        for doc in &mut self.documents {
+            let mut out = Vec::with_capacity(doc.facts.len());
+            for fact in doc.facts.drain(..) {
+                // Without a `loc` of its own the shown text follows the value.
+                let own = fact.value.shown != fact.value.text;
+                let mut add = |id: String, text: String| {
+                    let shown = if own { fact.value.shown.clone() } else { text.clone() };
+                    let path = if id.is_empty() { doc.id.clone() } else { format!("{}/{id}", doc.id) };
+                    out.push(FactDef { id, path, value: FactValue { text, shown }, ..fact.clone() });
+                };
+                let text = &fact.value.text;
+                if fact.id.contains("[NATIONS]") {
+                    for (nation, cities) in &cities {
+                        let text = text.replace("[ISSUINGCITIES]", cities).replace("[NATIONS]", nation);
+                        add(fact.id.replace("[NATIONS]", nation), text);
+                    }
+                } else {
+                    add(fact.id.clone(), text.replace("[DISTRICTS]", &districts));
+                }
+            }
+            doc.facts = out;
+        }
+    }
+
+    /// `getLocalized`: a name through the language table.
+    pub fn shown_name<'a>(&'a self, name: &'a str) -> &'a str {
+        self.names.get(name).map_or(name, String::as_str)
+    }
+
+    pub fn document(&self, id: &str) -> Option<&Document> {
+        self.documents.iter().find(|d| d.id == id)
+    }
+
+    /// A fact's definition by its path.
+    pub fn fact(&self, path: &str) -> Option<&FactDef> {
+        let id = path.split('/').next().unwrap_or("");
+        self.document(id)?.facts.iter().find(|f| f.path == path)
+    }
+
+    /// `getFacts`: a document's facts in the order the game walks them (a
+    /// hash table's, not the file's).
+    pub fn facts_in_walking_order(&self, id: &str) -> Vec<&FactDef> {
+        let mut table = StringMap::new();
+        for fact in self.document(id).map_or(&[][..], |d| &d.facts) {
+            table.set(&fact.path, fact);
+        }
+        table.into_values().collect()
+    }
+
+    /// Whether the fact at `path`, with this value, makes the one at `other`
+    /// wrong for somebody of `nation`.
+    pub fn invalidates(&self, path: &str, value: &str, nation: &str, other: &str) -> bool {
+        self.fact(path).is_some_and(|f| {
+            f.links.iter().any(|l| {
+                l.path == other
+                    && l.nation.as_ref().is_none_or(|n| n == nation)
+                    && l.when.as_ref().is_none_or(|w| w == value)
+                    && l.when_not.as_ref().is_none_or(|w| w != value)
+            })
+        })
+    }
+
+    /// `generateExpirationDate`: one draw for a document that expires, none
+    /// otherwise.
+    pub fn expiration(&self, id: &str, rand: &mut Rand, now: f64, months: f64) -> f64 {
+        let fact = self.document(id).and_then(|d| d.facts.iter().find(|f| f.id == "ExpirationDate"));
+        let Some((mut low, mut high)) = fact.map(|f| f.range) else { return now };
+        if months != 0.0 && high > 700.0 {
+            low = low.max(months * 31.0 + 5.0);
+            high = high.max(low + 60.0);
+        }
+        now + (rand.next_float() * (high - low) + low)
+    }
+
+    pub fn random_nation(&self, rand: &mut Rand, purpose: Option<&str>) -> Result<Option<String>, String> {
+        let Some(purpose) = purpose else { return Ok(pick(rand, &self.nations).map(|(n, _)| n.clone())) };
+        let p = self.purposes.iter().find(|p| p.id == purpose).ok_or_else(|| format!("unknown purpose: {purpose}"))?;
+        Ok(pick(rand, &p.nations).cloned())
+    }
+
+    /// A purpose somebody of `nation` can have under the day's rules
+    /// (`wrong`: only those a wrong answer may name).
+    pub fn random_purpose(&self, rand: &mut Rand, nation: &str, rules: &str, wrong: bool) -> Option<String> {
+        let choices: Vec<(String, f64)> = self
+            .purposes
+            .iter()
+            .filter(|p| !wrong || p.for_invalid)
+            .filter(|p| p.nations.iter().any(|n| n == nation) && p.rule.as_ref().is_none_or(|r| rules.contains(r.as_str())))
+            .map(|p| (p.id.clone(), p.chance))
+            .collect();
+        pick_weighted(rand, &choices)
+    }
+
+    pub fn random_duration(&self, rand: &mut Rand, purpose: Option<&str>) -> Option<String> {
+        let fitting: Vec<&Duration> = self.durations.iter().filter(|d| purpose.is_none_or(|p| d.purposes.contains(p))).collect();
+        pick(rand, &fitting).map(|d| d.value.clone())
+    }
+
+    pub fn random_city(&self, rand: &mut Rand, nation: &str) -> Option<String> {
+        match self.nations.iter().find(|(n, _)| n == nation) {
+            Some((_, cities)) => pick(rand, cities).cloned(),
+            None => Some("UNKNOWN".into()), // no draw
+        }
+    }
+
+    /// The papers somebody with this purpose needs under the day's rules.
+    pub fn papers_for(&self, purpose: &str, rules: &str) -> Vec<&str> {
+        self.auto_papers
+            .iter()
+            .filter(|a| a.purposes.as_ref().is_none_or(|p| p.iter().any(|x| x == purpose)))
+            .filter(|a| a.rule.as_ref().is_none_or(|r| rules.contains(r.as_str())))
+            .map(|a| a.id.as_str())
+            .collect()
+    }
+}
+
+/// The facts of the paper `paper_id`, by fact id.
 pub fn paper_facts(facts_xml: &str, paper_id: &str) -> HashMap<String, FactValue> {
-    let mut nations: Vec<(String, Vec<String>)> = Vec::new();
-    let mut districts: Vec<String> = Vec::new();
-    let mut names: HashMap<String, String> = HashMap::new();
-    let mut written: Vec<(String, String, Option<String>)> = Vec::new();
-    let mut inside = false;
-    for tag in tags(facts_xml) {
-        let get = |k: &str| tag.attr(k).unwrap_or("").to_string();
-        match tag.name.as_str() {
-            "nation" => nations.push((get("name"), get("cities").split(';').map(str::to_string).collect())),
-            "district" => districts.push(get("val")),
-            "loc" => {
-                names.insert(get("id"), get("val"));
-            }
-            "paper" => inside = tag.attr("id") == Some(paper_id),
-            "fact" if inside => written.push((get("id"), get("val"), tag.attr("loc").map(str::to_string))),
-            _ => {}
-        }
-    }
-    let lines = |list: &[String]| {
-        list.iter().map(|n| names.get(n).unwrap_or(n).as_str()).collect::<Vec<_>>().join("\n")
-    };
-    let mut out = HashMap::new();
-    for (id, val, loc) in written {
-        let mut add = |id: String, text: String| {
-            let shown = loc.clone().unwrap_or_else(|| text.clone());
-            out.insert(id, FactValue { text, shown });
-        };
-        if id.contains("[NATIONS]") {
-            for (nation, cities) in &nations {
-                add(
-                    id.replace("[NATIONS]", nation),
-                    val.replace("[ISSUINGCITIES]", &lines(cities)).replace("[NATIONS]", nation),
-                );
-            }
-        } else if val.contains("[DISTRICTS]") {
-            add(id, val.replace("[DISTRICTS]", &lines(&districts)));
-        } else {
-            add(id, val);
-        }
-    }
-    out
+    let lib = FactLib::parse(facts_xml);
+    lib.document(paper_id).map(|d| d.facts.iter().map(|f| (f.id.clone(), f.value.clone())).collect()).unwrap_or_default()
 }
 
 /// The day's rule table (`Day` constructor): `Rule0`, `Rule1`, ... stand

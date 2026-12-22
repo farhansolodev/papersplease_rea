@@ -2,8 +2,7 @@
 //! `app.StringUtil.splitQuoted`; docs/tab-tree-format.md), as
 //! scripts/reference/tabtree.py reads them. Since milestone 4e, for
 //! `News.txt`.
-//!
-//! Not here yet: the templates of `Errors.txt`.
+//! The templates of `Errors.txt` since milestone 5a1.
 
 /// One line and the lines indented under it.
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -87,6 +86,41 @@ fn children(lines: &[(usize, &str)], at: &mut usize, depth: usize) -> Result<Vec
     Ok(out)
 }
 
+/// A template's lines with `$1`, `$2`, ... replaced; a word with `*name` or
+/// `*name:variant` in it becomes `name`.
+fn filled(template: &Node, arguments: &[String]) -> Node {
+    let word = |w: &String| {
+        let mut w = w.clone();
+        for (i, a) in arguments.iter().enumerate() {
+            w = w.replace(&format!("${}", i + 1), a);
+        }
+        match w.split_once('*') {
+            Some((_, name)) => name.split(':').next().unwrap_or("").to_string(),
+            None => w,
+        }
+    };
+    Node { params: template.params.iter().map(word).collect(), nodes: template.nodes.iter().map(|n| filled(n, arguments)).collect() }
+}
+
+/// `expandParams`: a line's first `$Name` (with what follows it) is replaced
+/// by the top-level template `*Name`, whose lines go before the line's own.
+pub fn expand_templates(root: &mut Node) -> Result<(), String> {
+    fn expand(node: &mut Node, root: &Node) -> Result<(), String> {
+        if let Some(at) = node.params.iter().position(|p| p.starts_with('$') && p.chars().count() >= 3) {
+            let name = format!("*{}", &node.params[at][1..]);
+            let template = root.find(&name).ok_or_else(|| format!("template not found: {name}"))?;
+            let mut new = filled(template, &node.params[at + 1..]);
+            node.params.truncate(at);
+            node.params.append(&mut new.params);
+            new.nodes.append(&mut node.nodes);
+            node.nodes = new.nodes;
+        }
+        node.nodes.iter_mut().try_for_each(|n| expand(n, root))
+    }
+    let templates = root.clone();
+    expand(root, &templates)
+}
+
 /// The file as a tree: `#` starts a comment, `#*` to `*#` is one, blank
 /// lines do not count.
 pub fn parse(text: &str) -> Result<Node, String> {
@@ -115,5 +149,14 @@ mod tests {
         assert_eq!(t.find("TWO").unwrap().nodes[0].params, ["\"", "Hello", "there you"]);
         assert!(parse("A\n\t\tB\n").is_err());
         assert!(parse("#* open").is_err());
+    }
+
+    #[test]
+    fn a_template_fills_a_line() {
+        let mut t = parse("*Pair\n\t! A/$1\n\t! B/$1\nErr $Pair Doc\n\t! Own\n").unwrap();
+        expand_templates(&mut t).unwrap();
+        let e = t.find("Err").unwrap();
+        assert_eq!(e.params, ["Err", "Pair"]);
+        assert_eq!(e.nodes.iter().map(|n| n.params[1].as_str()).collect::<Vec<_>>(), ["A/Doc", "B/Doc", "Own"]);
     }
 }

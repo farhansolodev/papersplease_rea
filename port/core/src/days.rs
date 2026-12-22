@@ -51,11 +51,42 @@ impl DaysTable {
             _ => "",
         }
     }
+
+    /// `getAccumulatedRow`: the names in force on a day. `+Name` stays from
+    /// its day on, `-Name` ends it, a plain name counts on its day only.
+    pub fn accumulated(&self, day: &str, property: &str) -> Vec<String> {
+        let mut out: Vec<String> = Vec::new();
+        for column in self.rows.first().map_or(&[][..], |r| &r[1.min(r.len())..]) {
+            for item in crate::script::split_and_trim(self.cell(column, property), '\n') {
+                if let Some(name) = item.strip_prefix('+') {
+                    out.push(name.to_string());
+                } else if let Some(name) = item.strip_prefix('-') {
+                    if let Some(at) = out.iter().position(|n| n == name) {
+                        out.remove(at);
+                    }
+                } else if column == day {
+                    out.push(item);
+                }
+            }
+            if column == day {
+                break;
+            }
+        }
+        out
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn names_carry_over_until_they_are_taken_back() {
+        let t = DaysTable::parse("DAY,1,2,3\nR,\"+A\nB\",+C,\"-A\nD\"\n");
+        assert_eq!(t.accumulated("1", "R"), ["A", "B"]);
+        assert_eq!(t.accumulated("2", "R"), ["A", "C"]);
+        assert_eq!(t.accumulated("3", "R"), ["C", "D"]);
+    }
 
     #[test]
     fn cells_may_hold_commas_quotes_and_line_breaks() {

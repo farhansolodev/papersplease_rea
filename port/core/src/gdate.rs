@@ -32,6 +32,28 @@ pub fn split(jd: f64) -> (i64, i64, i64) {
     (year, m - 1, day)
 }
 
+/// The days of the months before each one, counted from March
+/// (`GregorianDate`'s table; January and February are months 13 and 14).
+const DAYS_BEFORE: [i64; 15] = [0, -60, -30, 0, 31, 61, 92, 122, 153, 184, 214, 245, 275, 306, 337];
+
+/// `GregorianDate.new`: a date from its year, month (from 0) and day.
+pub fn from_ymd(mut year: i64, month0: i64, day: i64) -> f64 {
+    let mut m = month0 + 1;
+    if m < 3 {
+        m += 12;
+        year -= 1;
+    }
+    let y = year as f64;
+    let days = (y * 0.25).floor() as i64 + DAYS_BEFORE[m as usize] + day + 365 * year - (y / 100.0).floor() as i64
+        + (y / 400.0).floor() as i64;
+    days as f64 + EPOCH
+}
+
+/// `GregorianDate.afterYears`.
+pub fn after_years(jd: f64, years: f64) -> f64 {
+    jd + years * 365.242199
+}
+
 /// `GregorianDate.format`: `%y` the year mod 100 without a leading zero,
 /// `%Y` the year, `%m` and `%d` two digits.
 pub fn format(jd: f64, pattern: &str) -> String {
@@ -65,6 +87,8 @@ mod tests {
         assert_eq!(format(DAY1, "%d.%m.%Y"), "23.11.1982");
         // Later days, across a month and a year end.
         assert_eq!(split(DAY1 + 8.0), (1982, 11, 1));
+        assert_eq!(from_ymd(1982, 10, 23), DAY1);
+        assert_eq!(from_ymd(1983, 0, 1), DAY1 + 39.0);
         assert_eq!(split(DAY1 + 39.0), (1983, 0, 1));
     }
 

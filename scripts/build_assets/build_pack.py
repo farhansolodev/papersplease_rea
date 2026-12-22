@@ -47,6 +47,11 @@ Ministry of Admission's seals with data/Emblems.xml, data/Days.csv and
 data/News.txt, and the two bulletin templates (the English pack changes
 none of these: checked against its 23 changes, docs/language-pack.md).
 Milestone 4f adds the stamps' and their inks' pictures.
+Milestone 5a1 adds what travelers are made from: data/Travelers.txt,
+Errors.txt, UpperCase.txt, NamesM.txt, NamesF.txt, Faces.xml and Bodies.xml,
+the face sheets with their keys and the face palette, and four texts.
+Some of the English pack's changes are in Travelers.txt and Facts.xml
+(docs/language-pack.md). They are NOT applied yet; docs/milestone-5.md, "Next".
 The English language pack is NOT
 applied here: of the 23 texts it changes none is in Text.xml, so Text.xml
 strings are the same with or without it (docs/milestone-1.md). Files it does
@@ -85,14 +90,18 @@ PICTURES = ["Title.png", "PushButton.png", "SettingsButton.png", "CursorArrow.pn
                "BulletinOuter", "BulletinInner", "BulletinInnerPassportTut", "BulletinInnerBoothTut",
                "BulletinInnerNews", "BulletinGoNext", "BulletinGoPrev", "NewsDivider",
                "TranscriptOuter", "TranscriptInner")] + ["EmblemsMOA.png"] + \
-           ["StampTop.png", "StampBotApproved.png", "StampBotDenied.png", "InkApproved.png", "InkDenied.png"]
+           ["StampTop.png", "StampBotApproved.png", "StampBotDenied.png", "InkApproved.png", "InkDenied.png"] + \
+           ["faces/Sheet%s%s.png" % (s, k) for s in ["M%d" % n for n in range(7)] + ["F%d" % n for n in range(5)]
+            for k in ("", "p")] + ["FacePalette.png"]
 STRINGS = ["wrap_hyphen", "menu_story", "menu_endless", "created_by",
            "menu_settings", "menu_done", "menu_fullscreen", "menu_nudity", "menu_easy", "menu_easytip",
            "menu_dateformat", "menu_music", "menu_sound", "menu_next",
            "booth_dragdocs", "date_verbose",
            "menu_paused", "menu_resume", "menu_mainmenu", "confirm_cancel",
-           "bulletin_default", "bulletin_notice"] + ["month_%d" % n for n in range(1, 13)] + ["day_%d" % n for n in range(1, 32)]
-DATA = ["Sounds.xml", "Intro.xml", "Papers.xml", "Facts.xml", "Emblems.xml", "Days.csv", "News.txt"]
+           "bulletin_default", "bulletin_notice",
+           "env_typochars", "env_lettermale", "env_letterfemale", "env_noalias"] + ["month_%d" % n for n in range(1, 13)] + ["day_%d" % n for n in range(1, 32)]
+DATA = ["Sounds.xml", "Intro.xml", "Papers.xml", "Facts.xml", "Emblems.xml", "Days.csv", "News.txt",
+        "Travelers.txt", "Errors.txt", "UpperCase.txt", "NamesM.txt", "NamesF.txt", "Faces.xml", "Bodies.xml"]
 
 
 def text_item(text_xml, item_id):
