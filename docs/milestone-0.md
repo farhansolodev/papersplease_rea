@@ -48,7 +48,7 @@ compiling; `--debug-names` keeps function names in the WebAssembly.
 | Host | `port/web/src/main.rs` | Bevy 0.20 with only the window, rendering, sprite, PNG and WebGL2 features. The test card is written into one 570 x 320 sRGB texture each frame and shown on one sprite with nearest-pixel reads |
 | Page | `port/www/index.html`, `port/www/sw.js` | Plain JavaScript loader and service worker |
 | Build | `scripts/build_web.py` | cargo, `wasm-bindgen` (name section removed), fingerprints, `files.json`, the build code baked into `sw.js` |
-| Server | `scripts/serve.py` | Listens on 127.0.0.1 only; answers Range requests; WebAssembly type; fingerprinted files `immutable`, the rest `no-cache` |
+| Server | `scripts/serve.py` | Listens on every address of the computer since 2026-12-22 (0.0.0.0, the user's choice, so that other devices on the network can play; 127.0.0.1 only before); answers Range requests; WebAssembly type; fingerprinted files `immutable`, the rest `no-cache` |
 | Check | `scripts/checks/web_offline_check.mjs` | Drives headless Edge or Chrome (throwaway profile in `build/`): picture size and place, pixel values, resizes, service worker, offline start |
 
 ### Decisions made while building

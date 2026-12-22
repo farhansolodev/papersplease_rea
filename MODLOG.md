@@ -14,6 +14,15 @@ below this header. "Tested" means it was actually run; otherwise write
 **Still broken / not tested:** be honest
 ```
 
+## 2026-12-22 The local server can be reached from the network
+
+**Changed:** `scripts/serve.py` (listens on 0.0.0.0, prints the address for other devices), `docs/milestone-0.md` (the server's row).
+**Why:** the user asked for it, to open the game on other devices.
+**Tested how:** started it, loaded the page by `localhost` and by the computer's network address from this computer, asked for a file outside the served folder, stopped it.
+**Result:** both addresses answer 200; the file outside gives 404.
+**Docs corrected:** `milestone-0.md`. Searched the tracked files for "127.0.0.1".
+**Still broken / not tested:** from another device (Windows' firewall may ask or block); keeping the game for offline play there (browsers allow it only on `localhost` or https).
+
 ## 2026-12-22 Milestone 5a1: the traveler pipeline in Rust (step 22)
 
 **Changed:** new `docs/milestone-5.md`, `port/core/src/{haxemap,cyclers,script,errors,values,faces,person,booth_env}.rs`, `port/core/tests/travelers.rs`, `scripts/reference/travelerdump.py`. Edited: `port/core/src/{facts,rand,gdate,days,seeds,tabtree,lib}.rs`, `scripts/build_assets/build_pack.py`. No download, no game launch.

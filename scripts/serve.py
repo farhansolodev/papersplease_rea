@@ -1,10 +1,13 @@
-"""A small web server for the browser build, for this machine only.
+"""A small web server for the browser build, for this machine and its network.
 
     python -I scripts/serve.py [port]        # default port 8080
 
-Serves build/web/ at http://localhost:<port>. It listens on 127.0.0.1 only,
-so nothing outside this computer can reach the converted game files
-(CLAUDE.md rule 1). Python's own server cannot answer "Range" requests (a
+Serves build/web/ at http://localhost:<port>, and to other devices on the
+same network at this computer's own address, which it prints (the user's
+choice, 2026-12-22; before that it listened on 127.0.0.1 only). While it
+runs, anyone on that network can load the converted game files: use it on a
+network you trust and never forward its port to the internet (CLAUDE.md
+rule 1). Python's own server cannot answer "Range" requests (a
 request for part of a file, which a browser's sound player makes), so this
 one does, and it sends WebAssembly with its proper type.
 
@@ -17,6 +20,7 @@ import threading
 
 import mimetypes
 import re
+import socket
 import sys
 from email.utils import formatdate
 from http import HTTPStatus
@@ -124,12 +128,28 @@ class Handler(BaseHTTPRequestHandler):
         sys.stderr.write("%s - %s\n" % (self.log_date_time_string(), fmt % args))
 
 
+def network_address():
+    """This computer's address on its network, or None. Nothing is sent:
+    choosing where a UDP packet would go is enough to learn it (192.0.2.1 is
+    an address kept for documentation)."""
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+        try:
+            s.connect(("192.0.2.1", 9))
+            return s.getsockname()[0]
+        except OSError:
+            return None
+
+
 def main():
     port = int(sys.argv[1]) if len(sys.argv) > 1 else 8080
     if not ROOT.is_dir():
         sys.exit(f"{ROOT} does not exist: run scripts/build_web.py first")
-    server = ThreadingHTTPServer(("127.0.0.1", port), Handler)
-    print(f"Serving {ROOT}\nOpen http://localhost:{port}  (Ctrl+C to stop)", flush=True)
+    server = ThreadingHTTPServer(("0.0.0.0", port), Handler)      # every address of this computer
+    print(f"Serving {ROOT}\nOpen http://localhost:{port}  (Ctrl+C to stop)")
+    address = network_address()
+    if address:
+        print(f"On another device on this network: http://{address}:{port}")
+    sys.stdout.flush()
     try:
         server.serve_forever()
     except KeyboardInterrupt:
