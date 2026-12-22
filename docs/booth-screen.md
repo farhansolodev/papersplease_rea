@@ -256,7 +256,7 @@ At the console's corner (0, 166). With the `UNDEROVER` kind:
 | Top picture | `assets/Console.png` (178 x 51), whole | x = floor(floor(0 + 178 / 2) − 178 / 2) = 0, y 0 |
 | Clock | `ConsoleClock` (below) | `consoleClock` (9, 21) |
 | Transcript bolt | `assets/ConsoleBolt.png` (9 x 7), hidden in the state `idle`; the state `flashBolt` (2 s, then `idle`) blinks it with `FLASH(5.0)` | `consoleTranscriptBolt` (85, 31) |
-| Date | font `digits`, colour `0xFF422A1C`, the date as the Date Format setting writes it (`Settings.formatDate`) | x 4, y = 48 − the font's ascent |
+| Date | font `digits`, colour `0xFF422A1C`, the date as the Date Format setting writes it, in the short form (`Settings.formatDate` with `short` true) | x 4, y = 48 − the font's ascent |
 | Traveler count | font `digits`, colour `0xFF6A522F`, the count as two digits ("00" at first) | x 86, y = 42 − ascent + cap height |
 | Weight | font `digits`, colour `0xFF422A1C`, "---" at first; a new weight without "kg", **right-aligned** to x 164 (x = 164 − its width, cut toward zero) | y = 34 − ascent |
 

@@ -122,9 +122,15 @@ gender switches in these words.
 
 ### Dates as text
 
-`Settings.formatDate(date, long)`: with the default date setting the short
-form is `%y.%m.%d` (`82.11.23`) and the long form `%Y.%m.%d`. Only
-`VaccineDates` uses the long form. A valid `ExpirationDate` reads the
+`Settings.formatDate(date, short)`: with the default date setting the long
+form is `%Y.%m.%d` (`1982.11.23`) and the short form `%y.%m.%d`
+(`82.11.23`). **The long form is used unless `short` is true.** Only
+`VaccineDates` asks for the short form here, and outside this table the
+console's date; birth, expiry, today's and the bulletin's dates and a
+visa stamp's are long. (Corrected 2026-12-22: this had the two forms the
+wrong way round. Read again in `formatDate`, the `DateFormat` fields and
+every caller; not compared with the running game, whose logs hold no such
+date.) A valid `ExpirationDate` reads the
 paper's desk record, so it needs the paper to be on the desk.
 
 ## What "confusing" means

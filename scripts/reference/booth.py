@@ -263,8 +263,10 @@ class Booth:
 
     # ------------------------------------------------------------ values
 
-    def format_date(self, date, long=False):
-        return gdate.format_date(date, self.date_format[1 if long else 0])
+    def format_date(self, date, short=False):
+        """Settings.formatDate: the long form (1982.11.23) unless the short
+        one (82.11.23) is asked for."""
+        return gdate.format_date(date, self.date_format[0 if short else 1])
 
     def _random_access_nations(self, include_arstotzka, count):
         nations = self.env.world.nations
@@ -455,7 +457,7 @@ class Booth:
                 date = gdate.after_days(today, rand.random() * 2191.452 - 3652.42)
             dates = []
             for _ in range(t.num_vaccines):
-                dates.append(self.format_date(date, long=True))
+                dates.append(self.format_date(date, short=True))
                 date = gdate.after_days(date, rand.random() + 1.0)
             return Value("\n".join(dates))
         if fact_id == "VaccineDrugs":

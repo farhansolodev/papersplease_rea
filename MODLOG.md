@@ -14,6 +14,15 @@ below this header. "Tested" means it was actually run; otherwise write
 **Still broken / not tested:** be honest
 ```
 
+## 2026-12-22 Correction: dates are written in the long form
+
+**Changed:** `scripts/reference/booth.py` (`format_date`), `docs/fact-values.md`, `docs/value-helpers.md`, `docs/booth-screen.md`.
+**Why:** found while reading for milestone 4e: `Settings.formatDate`'s second argument asks for the **short** form; the notes said it asked for the long one, so documents' dates were given as `82.11.23` instead of `1982.11.23`.
+**Tested how:** read `formatDate`, the `DateFormat` fields and constructor, and every caller; `booth_check.py` with one master seed; `compare_with_log.py` on both saved logs of the original.
+**Result:** no problems; 8 of 8 and 36 of 36 travelers still match the logs (which hold no such date, so they could not show the mistake). The port is not affected: it only writes the console's date, which is short.
+**Docs corrected:** the three above. Searched `docs/`, `scripts/` and `port/` for "formatDate", "format_date", "long form", "short form", "82.11".
+**Still broken / not tested:** not compared with the running game.
+
 ## 2026-12-22 Tool notes: Ghidra 12.2 and JDK 25
 
 **Changed:** `CLAUDE.md` ("Tooling state": JDK 25, Ghidra 12.2, the old PowerShell `JAVA_HOME` note removed), `docs/ghidra-workflow.md` (a "Version" paragraph; the commands; the Jython sentence), `docs/rand.md`, `docs/PROGRESS.md` (the tool's path).

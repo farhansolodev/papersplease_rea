@@ -148,6 +148,9 @@ count from 0.
 | 1 | `%d.%m.%y` | `%d.%m.%Y` | `23-1-1982` |
 | 2 | `%m.%d.%y` | `%m.%d.%Y` | `1-23-1982` |
 
+The caller asks for the short form with a true second argument; without it
+the date is long (`fact-values.md`, "Dates as text").
+
 The index is the player's setting `dateFormatIndex`; an index out of range
 uses 0. A new `Settings` starts at 0; its constructor then reads the saved
 value from the `settings` entry of the save folder, if there is one
