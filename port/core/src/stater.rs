@@ -98,6 +98,9 @@ pub enum When {
     Step,
     /// Once, on the first settled frame its clock has reached the time.
     AtStep(f64),
+    /// Once, when the blend into the state has come this far (0 to 1);
+    /// before the frame's targets (`TimedFunc.AT_INTERP`, milestone 4f).
+    AtInterp(f64),
     Exit,
 }
 
@@ -121,7 +124,8 @@ pub struct State<P, F> {
     after: Option<&'static str>,
     step_time: f64,
     funcs: Vec<Func<F>>,
-    targets: Vec<(P, Value, Curve)>,
+    /// Property, value, curve, and the part of the blend it runs in.
+    targets: Vec<(P, Value, Curve, (f64, f64))>,
 }
 
 impl<P: Copy + PartialEq, F: Copy> State<P, F> {
@@ -146,22 +150,36 @@ impl<P: Copy + PartialEq, F: Copy> State<P, F> {
 
     /// One property of `addTarget`.
     pub fn target(&mut self, prop: P, value: Value, curve: Curve) -> &mut Self {
-        self.targets.push((prop, value, curve));
+        self.target_part(prop, value, curve, (0.0, 1.0))
+    }
+
+    /// A target whose curve runs only in a part of the blend, from one
+    /// share of its time to another (`Interp.seg`).
+    pub fn target_part(&mut self, prop: P, value: Value, curve: Curve, part: (f64, f64)) -> &mut Self {
+        self.targets.push((prop, value, curve, part));
         self
     }
 
-    /// `State.apply`: each target at `interp` (none is 1) from its snapshot
+    /// `State.apply`: the functions tied to the blend's progress whose time
+    /// has come, then each target at `interp` (none is 1) from its snapshot
     /// value (none: from the target itself).
-    fn apply(&self, snapshot: Option<&[(P, Value)]>, interp: Option<f64>, host: &mut dyn Host<P, F>) {
+    fn apply(&mut self, snapshot: Option<&[(P, Value)]>, interp: Option<f64>, host: &mut dyn Host<P, F>) {
         let t = interp.unwrap_or(1.0);
-        for &(prop, b, curve) in &self.targets {
+        for f in self.funcs.iter_mut() {
+            if matches!(f.when, When::AtInterp(at) if !f.done && at <= t) {
+                f.done = true;
+                host.run(f.func);
+            }
+        }
+        for &(prop, b, curve, (t0, t1)) in &self.targets {
+            let t = ((t - t0) / (t1 - t0)).clamp(0.0, 1.0);
             let a = snapshot.and_then(|s| s.iter().find(|(p, _)| *p == prop)).map_or(b, |&(_, v)| v);
             host.set(prop, curve.get(a, b, t));
         }
     }
 
     fn snapshot(&self, host: &dyn Host<P, F>) -> Vec<(P, Value)> {
-        self.targets.iter().map(|&(p, _, _)| (p, host.get(p))).collect()
+        self.targets.iter().map(|&(p, ..)| (p, host.get(p))).collect()
     }
 }
 
@@ -269,7 +287,7 @@ impl<P: Copy + PartialEq, F: Copy> Stater<P, F> {
                 _ => self.state_step(i, dt, host),
             }
         } else {
-            let s = &self.states[i];
+            let s = &mut self.states[i];
             let t = 1.0 - self.countdown / s.interp;
             s.apply(self.snapshot.as_deref(), Some(f64::min(1.0, t)), host);
             if 1.0 <= t {
@@ -341,6 +359,29 @@ mod tests {
         }
         fn run(&mut self, f: &'static str) {
             self.ran.push(f);
+        }
+    }
+
+    #[test]
+    fn a_target_can_run_in_part_of_the_blend_and_a_function_at_a_share_of_it() {
+        let (mut o, mut s) = (Owner::default(), Stater::new());
+        s.add("rest").target(P::Y, Value::Num(0.0), Curve::Plain);
+        s.add("go")
+            .interp(1.0)
+            .func(When::AtInterp(0.5), "half")
+            .target_part(P::Y, Value::Num(8.0), Curve::Linear, (0.5, 1.0));
+        s.go("rest", true, &mut o);
+        for _ in 0..2 {
+            // The second time round it runs again.
+            o.ran.clear();
+            s.go("go", false, &mut o);
+            let mut ys = Vec::new();
+            for _ in 0..5 {
+                s.step(0.25, &mut o);
+                ys.push((o.y, o.ran.len()));
+            }
+            assert_eq!(ys, [(0.0, 0), (0.0, 0), (0.0, 1), (4.0, 1), (8.0, 1)]);
+            s.go("rest", true, &mut o);
         }
     }
 

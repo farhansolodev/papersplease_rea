@@ -388,9 +388,11 @@ never seen**.
   `StampBarTop.png` (280 x 47), `StampBarMid.png` (280 x 16) under it and
   `StampBarBot.png` (280 x 20) under that, at y = `Layout.stampBar` y
   (24). The bar draws its top, its bottom, its stamps, then its middle.
-- Its states: `open` (0.75 s, x to 570 − the bar's width, along
-  `BOUNCEBACK(0.1, 1)`; input on at 0.25 s) and `closed` (x to 570 − 10
-  along `BOUNCEBACK(0.05, 1)`; input off), started `closed` at once:
+- Its states: `open` (0.75 s, x to 570 − the bar's width, along `BOUNCEBACK(0.1, 1)`; input on from a quarter of the way) and
+  `closed` (0.6 s, x to 570 − 10 along `BOUNCEBACK(0.05, 1)`; input on from
+  half of the way), input off on leaving either, started `closed` at once
+  (corrected 2026-12-22: this said "input on at 0.25 s" and "input off"
+  when closed; the stamps and the rest are in `milestone-4.md`, "4f"):
   **10 pixels of the bar show at the desk's right edge**; the stamps (x 600
   and more) are off the screen.
 - A reason stamp in its own bar (`ReasonStampBar*.png`) at x 182 above
@@ -414,7 +416,8 @@ never seen**.
   `startIntro` and `app.Interp`'s curves were listed here: read on
   2026-11-05, part 2 above.)
 - The drawer's constructor positions beyond `desk-movement.md`, the drop
-  buttons' constructor, `Stamp`'s drawing.
+  buttons' constructor. (`Stamp`'s drawing was listed here: read for
+  milestone 4f, `milestone-4.md`.)
 - The functions of the states from `entering` on, and `Booth.react`.
 - The border's figures at the start of a day (guards, the waiting line):
   `border-figures.md` has their rules; not drawn yet.

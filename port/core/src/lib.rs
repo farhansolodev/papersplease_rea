@@ -44,6 +44,7 @@ pub mod settings;
 pub mod settings_screen;
 pub mod sound;
 pub mod soundtest;
+pub mod stamp_bar;
 pub mod stater;
 pub mod stepper;
 pub mod tabtree;

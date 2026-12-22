@@ -46,6 +46,7 @@ Milestone 4e adds the bulletin's and the transcript's pictures of day 1, the
 Ministry of Admission's seals with data/Emblems.xml, data/Days.csv and
 data/News.txt, and the two bulletin templates (the English pack changes
 none of these: checked against its 23 changes, docs/language-pack.md).
+Milestone 4f adds the stamps' and their inks' pictures.
 The English language pack is NOT
 applied here: of the 23 texts it changes none is in Text.xml, so Text.xml
 strings are the same with or without it (docs/milestone-1.md). Files it does
@@ -83,7 +84,8 @@ PICTURES = ["Title.png", "PushButton.png", "SettingsButton.png", "CursorArrow.pn
            ["papers/%s.png" % n for n in (
                "BulletinOuter", "BulletinInner", "BulletinInnerPassportTut", "BulletinInnerBoothTut",
                "BulletinInnerNews", "BulletinGoNext", "BulletinGoPrev", "NewsDivider",
-               "TranscriptOuter", "TranscriptInner")] + ["EmblemsMOA.png"]
+               "TranscriptOuter", "TranscriptInner")] + ["EmblemsMOA.png"] + \
+           ["StampTop.png", "StampBotApproved.png", "StampBotDenied.png", "InkApproved.png", "InkDenied.png"]
 STRINGS = ["wrap_hyphen", "menu_story", "menu_endless", "created_by",
            "menu_settings", "menu_done", "menu_fullscreen", "menu_nudity", "menu_easy", "menu_easytip",
            "menu_dateformat", "menu_music", "menu_sound", "menu_next",

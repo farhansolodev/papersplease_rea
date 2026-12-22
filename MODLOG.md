@@ -14,6 +14,15 @@ below this header. "Tested" means it was actually run; otherwise write
 **Still broken / not tested:** be honest
 ```
 
+## 2026-12-22 Milestone 4f: the stamp bar (step 21); milestone 4 complete
+
+**Changed:** new `port/core/src/stamp_bar.rs`, `scripts/reference/{stampbar,stater}.py`. Edited: `port/core/src/{day,game,lib,stater}.rs`, `port/core/tests/{day,bulletin}.rs`, `scripts/reference/boothscreen.py`, `scripts/build_assets/build_pack.py` (five pictures), `scripts/checks/web_offline_check.mjs` (step 1m; references now in `m4f`), docs below. One read-only Ghidra 12.2 run (`DumpAssembly.java`). No download, no game launch.
+**Why:** the next step of `PROGRESS.md`. The clock and the ink on a page moved to milestone 5 (`DESIGN.md`).
+**Tested how:** `build_pack.py`; `boothscreen.py` and `daypapers.py --all` into `extracted/previews/m4f`; every `pp_core` test program; deliberate faults, one at a time; `build_web.py`; `web_offline_check.mjs 8080 day` and `rest` at the same time (headless Edge).
+**Result:** 120 unit tests; `tests/day.rs`: 2,450 frames, 130 sound starts, 43 pictures identical at the first run that compiled; `tests/bulletin.rs` still equal; three faults (the closing bar's input, the ink's time, a piece not drawn) each made `tests/day.rs` fail. Browser: both parts passed at the first run (3 min 51 s, 3 min 5 s). WebAssembly 26,630,269 bytes, start pack 2,244,165 (106 files).
+**Docs corrected:** `booth-screen.md` (the closed stamp bar takes clicks; when each state takes them), `DESIGN.md` (one row), `milestone-4.md`, `PROGRESS.md`. Searched `docs/` for "4f", "m4e", "StampBar", "stamp bar", "input off".
+**Still broken / not tested:** not tried by the user; nothing against the running game; a pressed stamp in the browser build (too few frames there to catch it); Firefox; the sounds by ear.
+
 ## 2026-12-22 Milestone 4e: the bulletin and the transcript (step 20)
 
 **Changed:** new `port/core/src/{day_papers,bulletin,news,days,tabtree,seeds}.rs`, `port/core/tests/bulletin.rs`, `scripts/reference/daypapers.py`. Edited: `port/core/src/{booth_paper,day,desk,game,lib,paper,rand}.rs`, `port/core/tests/{day,common/mod}.rs`, `port/web/src/main.rs` and `port/www/index.html` (the seed), `scripts/reference/{rulebook,boothscreen,pages}.py`, `scripts/build_assets/build_pack.py`, `scripts/checks/web_offline_check.mjs` (step 1l; references now in `m4e`), docs below. No download, no game launch.

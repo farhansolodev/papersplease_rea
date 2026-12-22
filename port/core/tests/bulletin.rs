@@ -4,7 +4,7 @@
 //! either missing the test says so and passes without checking:
 //!
 //!     python -I scripts/build_assets/build_pack.py          -> build/assets/start.pack
-//!     python -I scripts/reference/daypapers.py extracted/art/assets --all extracted/previews/m4e/bulletins.json
+//!     python -I scripts/reference/daypapers.py extracted/art/assets --all extracted/previews/m4f/bulletins.json
 
 use std::path::Path;
 
@@ -21,7 +21,7 @@ use common::Json;
 #[test]
 fn every_day_says_what_the_reference_says() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
-    let (pack, want) = (root.join("build/assets/start.pack"), root.join("extracted/previews/m4e/bulletins.json"));
+    let (pack, want) = (root.join("build/assets/start.pack"), root.join("extracted/previews/m4f/bulletins.json"));
     let (Ok(pack), Ok(want)) = (std::fs::read(&pack), std::fs::read_to_string(&want)) else {
         eprintln!("SKIPPED: {} or {} not found", pack.display(), want.display());
         return;

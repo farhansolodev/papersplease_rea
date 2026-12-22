@@ -15,7 +15,7 @@ step 16):
 | **4c** | The rulebook moves: docked, dragged closed and open, thrown, back to its dock, opened on its contents page, its sounds | **Built 2026-11-26** (below), not yet tried by the user |
 | **4d** | The rulebook's pages: links, page turns, every page of day 1 | **Built 2026-12-22** (below), not yet tried by the user |
 | **4e** | The day's other papers at the start: the bulletin open on the desk, the transcript | **Built 2026-12-22** (below), not yet tried by the user |
-| 4f | The clock running, the stamp bar, stamping | Not started |
+| **4f** | The stamp bar and its stamps (the clock and the ink on a page moved to milestone 5) | **Built 2026-12-22** (below), not yet tried by the user |
 | 5a, 5b | Travelers (milestone 5) | Not started |
 
 ## 4a: How to try it
@@ -1060,10 +1060,153 @@ for the black card to fall (about 6 seconds). Then:
   left out a fact that the game sets on days without a notice and nothing
   shows. Both fixed.
 
-## Next: 4f
+## 4f: The plan (2026-12-22, written before building)
 
-The clock running, the stamp bar and stamping. Read first: the stamp bar and
-its two stamps (`StampBar`, `Stamp`; `booth-screen.md`, `desk-pictures.md`),
-what a stamp does to a page (`applyStampInk`), when the clock starts and how
-it moves (`ConsoleClock`, `days-csv-format.md` for `DURATION`), and which of
-these can be used before the first traveler stands at the booth.
+**Read first, whole functions:** the `StampBar` and `Stamp` constructors
+(their timings from the instructions, `decompiled/stamp_run1.txt`, because
+the decompiler drops them), all their other functions, `BarPiecesEnt`,
+`Booth.onApplyStampInk`, `applyStampInk`, `react`, `onCallingNextTraveler`,
+`app.State.apply`, `runInterpFuncs` and `app.Interp.seg`.
+
+**Two things move to milestone 5**, because nothing can show them yet:
+
+- **The clock.** It stands at 6:00 until the first traveler is called, and
+  that call starts it (`onCallingNextTraveler`, which also sends an untouched
+  bulletin home and closes the stamp bar).
+- **Ink on a page.** Only papers from the traveler take ink
+  (`desk-pictures.md`, "Stamp ink"). None of day 1's three papers does, so a
+  stamp makes its sound and leaves nothing. The place where the ink would
+  land is worked out and compared already.
+
+**What happens, by the code:**
+
+1. **The bar** (280 wide) shows its left 10 pixels at the desk's right edge.
+   A click on it opens it: x to 290 in 0.75 s with a small bounce,
+   `stampbar-open`. Another click closes it: x to 560 in 0.6 s,
+   `stampbar-close`.
+2. **When it takes clicks**: not while it starts to move. Opening, from a
+   quarter of the way; closing, from half of it. (`booth-screen.md` said
+   that the closed bar takes no input: wrong, it could never be opened.)
+3. **Where it takes them**: on its top piece where the picture is not empty,
+   on its middle piece, and right of its left edge even beyond the screen;
+   not on its bottom piece. The tab can be hit anywhere in the desk's last 10
+   pixels.
+4. **The stamps**, `Denied` at 40 and `Approved` at 160 in the bar, are asked
+   before the bar. A press on a stamp that is up: it goes down in 0.1 s, first
+   the whole stamp by 15 pixels, then its handle by 10; `stamp-down` at a
+   tenth of that time, the ink at six tenths. It stays down for 1 s and comes
+   up in 0.2 s, the handle first; `stamp-up` at a fifth of that time.
+5. **The order**: the bar is asked before the papers and drawn over them and
+   the console. It draws its top and bottom pieces, the stamps, then its
+   middle piece over the stamps' feet.
+6. **Keys**: Tab and Enter open the bar only with a booth upgrade that
+   nobody has on day 1.
+
+**Checks planned:** unit tests (functions tied to a blend's progress, a curve
+on part of the time, where the bar can be hit); `boothscreen.py` with the bar
+opened, clicked too early, both stamps pressed, pressed again while down, and
+the bar closed; the bar's place, its input switch, both stamps' places and
+the ink points every frame; new pictures; a step 1m in the browser check.
+
+## 4f: How to try it
+
+From the project folder:
+
+```
+python -I scripts/build_web.py
+python -I scripts/serve.py 8080
+```
+
+Then open `http://localhost:8080/?page=day`, click "Click to start" and wait
+for the black card to fall (about 6 seconds). Then:
+
+1. **The grey edge with an arrow** at the right of the desk is the stamp bar.
+   Click it: with a scraping sound it slides out to the left, bounces a
+   little and shows a red stamp, DENIED, and a green one, APPROVED.
+2. **Click a stamp**: it drops, thumps, stays down for a second and comes up
+   with a second sound. A click while it is down does nothing.
+3. **Nothing is printed on the papers**: only papers a traveler hands over
+   take ink, and there is no traveler yet (milestone 5).
+4. **Click the bar itself**, for example between the two stamps: it slides
+   back.
+5. **The clock stays at 6:00.** It starts when the first traveler is called
+   (milestone 5).
+
+This completes the booth without travelers (milestone 4).
+
+## 4f: What was built
+
+- `port/core/src/stamp_bar.rs` (new): the bar, where it can be hit, its two
+  stamps, their sounds, where each ink lands.
+- `port/core/src/stater.rs`: a function tied to a share of a blend, and a
+  curve that runs in only a part of it.
+- `port/core/src/day.rs`: the bar in place of its still picture, asked before
+  the papers.
+- The start pack: five pictures (the stamp's handle, two feet, two inks).
+- `scripts/reference/stampbar.py` and `stater.py` (new; the second moved out
+  of `boothscreen.py`); `boothscreen.py`: 2,450 frames, six new pictures.
+- The browser check's step 1m.
+
+## 4f: Decisions (mine, reversible)
+
+- **The clock and the ink on a page moved to milestone 5** (`DESIGN.md`,
+  "Decided by me"): nothing on day 1's empty booth can show them.
+
+## 4f: Checks
+
+- `cargo test -p pp_core`: **120 unit tests** (1 new) and the earlier
+  screens still identical.
+- `tests/day.rs` against `boothscreen.py` (`extracted/previews/m4f`):
+  **2,450 frames** (new every frame: the bar's state, place and whether it
+  takes input, both stamps' states and places, the inks so far), **130 sound
+  starts**, **43 pictures** byte for byte. Passed at the first run that
+  compiled.
+- Three deliberate faults, one at a time, each caught: the closing bar taking
+  input later (0.6 for 0.5), the ink landing later (0.7 for 0.6), the bar's
+  middle piece not drawn.
+- The browser check in headless Edge, both parts at once: **both passed at
+  the first run** (3 min 51 s and 3 min 5 s). Step 1m: the bar opened from
+  its edge and closed again, each identical to the reference but for the
+  cursor and the blinking button; a stamp pressed; all four sounds started.
+- As before, the reference and the port come from the same reading.
+
+## 4f: Measurements
+
+- WebAssembly 26,630,269 bytes (12,199 more than 4e); start pack 2,244,165
+  bytes (106 files).
+
+## 4f: Findings (by the code; nothing compared with the game)
+
+- **A stamp stays down for a full second**, so stamping twice with the same
+  stamp takes about 1.3 seconds.
+- **The ink lands early in the press** (at 0.06 s), before the handle is
+  down.
+- **The bar's bottom piece does not take clicks**: a click there reaches the
+  paper under it.
+- **The closed bar takes clicks after half of its way back**, the opening one
+  after a quarter. `booth-screen.md` said that the closed bar takes none;
+  corrected.
+
+## 4f: Not tested
+
+- **By the user.** Against the running game.
+- The stamp pressed down in the browser build: the headless page draws about
+  once a second, too seldom to catch it. Its sounds were seen to start; its
+  pictures were compared in `tests/day.rs`.
+- Firefox; Chrome by hand; the sounds by ear.
+
+## 4f: Dead ends and failures
+
+- The decompiler drops the timings of both constructors (the numbers passed
+  on in registers), so they were read from the instructions.
+- The reference's first script clicked a stamp where it meant to click the
+  bar beside it, so the bar never closed; the click was moved.
+
+## Next: milestone 5
+
+Travelers. Before it is built it needs a plan of its own in
+`docs/milestone-5.md`: it was split into 5a and 5b on 2026-11-04
+(`PROGRESS.md`, step 16). Left over from this milestone: the clock and what
+calling the first traveler does (`Booth.onCallingNextTraveler`), ink on a
+page (`desk-pictures.md`, "Stamp ink"; the inks' date, `Stamp`'s
+constructor), and the tilt draw of the `Paper` constructor (`DESIGN.md`).

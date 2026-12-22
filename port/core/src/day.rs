@@ -19,10 +19,11 @@
 //! be dragged closed, opened on the desk on its contents page, thrown, and
 //! sent back to its dock (`desk.rs`). Since milestone 4d its pages turn
 //! (`booth_paper.rs`). Since milestone 4e the bulletin lies open on the desk
-//! and the transcript at its dock (`day_papers.rs`).
+//! and the transcript at its dock (`day_papers.rs`). Since milestone 4f the
+//! stamp bar opens and its stamps press (`stamp_bar.rs`).
 //!
-//! Not here yet: the border's figures (milestone 6), the clock running and
-//! the stamp bar (4f), the booth's rules and travelers (milestone 5).
+//! Not here yet: the border's figures (milestone 6); travelers, the clock
+//! (it starts when the first one is called) and ink on a page (milestone 5).
 
 use std::f64::consts::PI;
 
@@ -37,6 +38,7 @@ use crate::raster::Quad;
 use crate::reveal_text::RevealText;
 use crate::seeds;
 use crate::settings::DATE_FORMATS;
+use crate::stamp_bar::{Ink, StampBar};
 use crate::stater::{Curve, Host, Stater, Value, When};
 
 /// The day screen asks for no song.
@@ -53,7 +55,6 @@ const DESK_X: f64 = 178.0;
 const DESK_W: f64 = 392.0;
 const DESK_H: f64 = 217.0;
 const SHUTTER_SWITCH: (f64, f64) = (150.0, 4.0);
-const STAMP_BAR: (f64, f64) = (570.0, 24.0);
 const CONSOLE_CLOCK: (f64, f64) = (9.0, 21.0);
 const CONSOLE_DATE: (f64, f64) = (4.0, 48.0);
 const CONSOLE_COUNT: (f64, f64) = (86.0, 42.0);
@@ -272,9 +273,6 @@ struct Pics {
     console: usize,
     switch_down: usize,
     desk: usize,
-    bar_top: usize,
-    bar_mid: usize,
-    bar_bot: usize,
     background: usize,
     clock: usize,
 }
@@ -308,6 +306,9 @@ pub struct DayScreen {
     ticks: u64,
     start_intro: Option<u32>,
     papers: DayPapers,
+    stamp_bar: StampBar,
+    /// Every ink put down so far (nothing on day 1 takes ink yet).
+    inks: Vec<Ink>,
 }
 
 impl DayScreen {
@@ -327,9 +328,6 @@ impl DayScreen {
             console: pic(gallery, "Console.png")?,
             switch_down: pic(gallery, "ShutterSwitchDown.png")?,
             desk: pic(gallery, "Desk.png")?,
-            bar_top: pic(gallery, "StampBarTop.png")?,
-            bar_mid: pic(gallery, "StampBarMid.png")?,
-            bar_bot: pic(gallery, "StampBarBot.png")?,
             background: pic(gallery, "CheckpointBack.png")?,
             clock,
         };
@@ -415,6 +413,7 @@ impl DayScreen {
             date_format: long_date_format,
         };
         let papers = DayPapers::new(gallery, &info)?;
+        let stamp_bar = StampBar::new(gallery, speaker, audio)?;
 
         let mut outer_booth = Button::new("outer-booth", 4, "", Look::new("normal", piece(0), piece(0)));
         outer_booth.looks.push(Look::new("highlight", piece(band), piece(band)));
@@ -450,6 +449,8 @@ impl DayScreen {
             ticks: 0,
             start_intro: None,
             papers,
+            stamp_bar,
+            inks: Vec::new(),
         })
     }
 
@@ -492,6 +493,11 @@ impl DayScreen {
         &self.outer_booth.looks[self.outer_booth.current].name
     }
 
+    /// The stamp bar and every ink put down so far, for the tests.
+    pub fn stamp_bar(&self) -> (&StampBar, &[Ink]) {
+        (&self.stamp_bar, &self.inks)
+    }
+
     /// The papers, for the tests.
     pub fn papers(&self) -> &DayPapers {
         &self.papers
@@ -526,6 +532,8 @@ impl DayScreen {
         self.shutter.step(dt, &mut ShutterCtx { open_t: &mut self.open_t, switch: Some(&mut self.shutter_switch), speaker, audio });
         // Then the papers.
         self.papers.update(dt, self.ticks, speaker, audio);
+        self.stamp_bar.update(dt, speaker, audio);
+        self.inks.extend(self.stamp_bar.take_inks());
 
         self.border_clock.update(dt);
         self.border.step(self.border_clock.dt, &mut BorderCtx { button: &mut self.outer_booth, time });
@@ -552,12 +560,13 @@ impl DayScreen {
     }
 
     /// The screen's input: the booth's parts, if they take input (not in
-    /// `off`), the later ones first: the papers (children of the papers'
+    /// `off`), the later ones first: the stamp bar, the papers (children of the papers'
     /// root), then the shutter switch (`Booth.shutterSwitch_onClick`).
-    pub fn react(&mut self, input: &mut Input, speaker: &mut Speaker, audio: &mut dyn AudioHost) {
+    pub fn react(&mut self, gallery: &Gallery, input: &mut Input, speaker: &mut Speaker, audio: &mut dyn AudioHost) {
         if !self.parts.parts_input {
             return;
         }
+        self.stamp_bar.react(gallery, input, speaker, audio);
         self.papers.react(input, speaker, audio);
         if self.shutter_switch.react((0.0, BOOTH_Y), input, speaker, audio) && self.booth.current() != "busy-with-border" {
             // With the shutter open, BoothEngine.closeShutter first: it acts
@@ -615,13 +624,7 @@ impl DayScreen {
         });
         // The weight is empty in 4a: nothing to draw.
         debug_assert!(self.weight_text.is_empty() || self.weight.is_none());
-        // The stamp bar, closed: 10 pixels show at the desk's right edge.
-        let (bx, sy) = (STAMP_BAR.0 - 10.0, by + STAMP_BAR.1);
-        let top_h = gallery.pictures[self.pics.bar_top].height as f64;
-        let mid_h = gallery.pictures[self.pics.bar_mid].height as f64;
-        whole(&mut b, self.pics.bar_top, bx, sy);
-        whole(&mut b, self.pics.bar_bot, bx, sy + top_h + mid_h);
-        whole(&mut b, self.pics.bar_mid, bx, sy + top_h);
+        self.stamp_bar.draw(&mut b);
         // The opening card.
         if self.parts.card_active {
             let gy = by + self.parts.card_y;

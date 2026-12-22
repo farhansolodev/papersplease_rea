@@ -224,7 +224,7 @@ impl Game {
                     i.react(gallery, &mut self.input, dt, &mut self.speaker, audio)?.then(|| ("intro", "done".to_string()))
                 }
                 GameScreen::Day(d) => {
-                    d.react(&mut self.input, &mut self.speaker, audio);
+                    d.react(gallery, &mut self.input, &mut self.speaker, audio);
                     None
                 }
             };

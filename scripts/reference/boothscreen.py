@@ -7,7 +7,7 @@ the same quad rules as fontpage.py.
 
     python -I scripts/reference/boothscreen.py <assets dir> <out dir>
 
-for example `extracted/art/assets` and `extracted/previews/m4e` (gitignored).
+for example `extracted/art/assets` and `extracted/previews/m4f` (gitignored).
 It plays the first FRAMES frames and writes:
 
 - timeline.json: for every frame, the booth's and the border's states, the
@@ -49,8 +49,7 @@ The rules, as read (docs/booth-screen.md):
   clocks, made with the screen; the typing (stepReveal) and the booth
   button's blink use the game's clock, which here starts with the run
   (time = frames x 1/60, added up).
-- app.Stater / app.State: as read in full for this step (see Stater
-  below).
+- app.Stater / app.State: stater.py.
 - The opening card: a black fill 570 x 217 and the date typed in
   title_tall, colour 0x00FFFFFF, several lines; the text is the long date
   and a line break (a story day's title is the empty text, not missing);
@@ -85,14 +84,15 @@ import fontpage  # noqa: E402
 import fonts  # noqa: E402
 import gdate  # noqa: E402
 import inputs  # noqa: E402
+import stampbar  # noqa: E402
 import text as textmod  # noqa: E402
 import titlescreen  # noqa: E402
-from introscreen import built_letters, lerp_scale  # noqa: E402
+from introscreen import built_letters  # noqa: E402
+from stater import DT, Clock, Interp, Stater  # noqa: E402
 from PIL import Image  # noqa: E402
 
 W, H = fontpage.W, fontpage.H
-DT = 1.0 / 60.0
-FRAMES = 2100
+FRAMES = 2450
 MASTER = 12345                   # the master seed (it picks the third headline)
 
 # Desktop layout values (booth-layout.md, scripts/reference/layout.py).
@@ -126,8 +126,8 @@ SNAPSHOTS = ["card_typing", "card_full", "card_falling", "card_bounce", "booth_h
              "page_basic", "page_map", "page_antegria", "page_arstotzka", "page_impor", "page_kolechia",
              "page_obristan", "page_republia", "page_unitedfed", "page_booth", "page_last", "page_reopened",
              "bulletin_lesson", "bulletin_booth", "bulletin_news", "papers_swapped", "bulletin_notice",
-             "bulletin_docked", "transcript_open", "all_open"]
-MAX_DT = 0.1                     # app.Clock.maxDeltaTime
+             "bulletin_docked", "transcript_open", "all_open",
+             "bar_opening", "bar_open", "stamp_down", "stamp_rising", "bar_closing", "bar_closed"]
 
 # The input (milestone 4b), in frames after start-intro: what is pressed on
 # which frame and let go 3 frames later.
@@ -272,6 +272,28 @@ def rulebook_script(snaps):
     drag((400, 290), (60, 200), 60, "bulletin_docked")        # over the counter: closed, home
     drag((89, 297), (480, 200), 12, "transcript_open")        # the transcript onto the desk
     drag((52, 292), (290, 210), 12, "all_open")               # the bulletin beside them
+
+    # Milestone 4f: the stamp bar.
+    def press(at, wait, *marks):
+        """2 frames over a place, 3 pressed, then `wait`; `marks` are
+        (frames after the press, snapshot)."""
+        nonlocal t
+        hold(t, t + 2, at, False)
+        hold(t + 2, t + 5, at, True)
+        hold(t + 5, t + 5 + wait, at, False)
+        for after, name in marks:
+            snaps[t + 2 + after] = name
+        t += 5 + wait
+    tab, denied, approved, body = (565, 140), (367, 160), (487, 160), (428, 180)
+    press(tab, 2)                                     # opens
+    press(tab, 60, (6, "bar_opening"), (55, "bar_open"))      # too early: the bar takes no input yet
+    press(denied, 20, (9, "stamp_down"))
+    press(denied, 60, (52, "stamp_rising"))           # again while it is down: nothing
+    press(approved, 95)
+    hold(t, t + 4, (300, 200), False)                 # the bottom piece: not the bar's
+    t += 4
+    press(body, 12, (10, "bar_closing"))              # the middle piece: closes
+    press((300, 200), 40, (38, "bar_closed"))         # a paper under where the bar was
     return out
 
 
@@ -280,176 +302,6 @@ RULEBOOK_SNAPS = {372: "rulebook_lifted", 395: "rulebook_closed_drag", 405: "rul
                   815: "rulebook_home"}
 
 RULEBOOK_SCRIPT = rulebook_script(RULEBOOK_SNAPS)
-
-
-# --- app.Interp ---------------------------------------------------------
-
-class Interp:
-    """app.Interp: a target value b reached along a curve."""
-
-    def __init__(self, kind, b, *params):
-        self.kind, self.b, self.params = kind, b, params
-
-    def get(self, a, interp):
-        t = lerp_scale(interp, 0.0, 1.0, 0.0, 1.0)
-        if self.kind == "STEP":
-            return a if t < self.params[0] else self.b
-        if self.kind == "LINEAR":
-            return lerp(a, self.b, t)
-        if self.kind == "SMOOTHERSTEP":
-            e0, e1 = self.params
-            d = max(0.0, min(1.0, (t - e0) / (e1 - e0)))
-            return lerp(a, self.b, ((d * 6.0 - 15.0) * d + 10.0) * d * d * d)
-        if self.kind == "BOUNCEBACK":
-            perc, count = self.params
-            n1 = float(count + 1)
-            half = float(count) + 0.5
-            k = math.floor(half * t + 0.5)
-            first = 1.0 / n1
-            kk = float(int(k)) / n1
-            amp = 1.0
-            if first <= kk:
-                amp = (kk - first) * (0.0 - perc) + perc
-            c = math.cos(half * math.pi * t)
-            return lerp(a, self.b, 1.0 - abs(c) * amp)
-        raise ValueError(self.kind)
-
-
-def lerp(a, b, t):
-    """app.Interp.lerp for numbers, else a below t 0.5 and b from it."""
-    if isinstance(a, bool) or isinstance(b, bool):
-        return a if t < 0.5 else b
-    return (b - a) * t + a
-
-
-# --- app.Stater ---------------------------------------------------------
-
-class State:
-    def __init__(self, name):
-        self.name = name
-        self.interp_duration = 0.0
-        self.duration = -1.0
-        self.after = None
-        self.step_time = 0.0
-        self.funcs = []                # [when, func, done]; when: ENTER, STEP, EXIT or ("AT", t)
-        self.targets = []              # (object, {prop: value or Interp})
-
-    def enter(self, snapshot):
-        for f in self.funcs:
-            if f[0] == "ENTER":
-                f[1]()
-            f[2] = False
-        self.step_time = 0.0
-        self.apply(snapshot, 0.0 if snapshot is not None else 1.0)
-
-    def exit(self):
-        for f in self.funcs:
-            if f[0] == "EXIT":
-                f[1]()
-
-    def step(self, dt):
-        self.step_time = dt + self.step_time
-        for f in self.funcs:
-            if f[0] == "STEP":
-                f[1]()
-            elif isinstance(f[0], tuple) and not f[2] and f[0][1] <= self.step_time:
-                f[2] = True
-                f[1]()
-
-    def snapshot(self):
-        return [(obj, {p: getattr(obj, p) for p in props}) for obj, props in self.targets]
-
-    def apply(self, snapshot, interp):
-        t = 1.0 if interp is None else interp
-        for obj, props in self.targets:
-            for prop, default in props.items():
-                value = default
-                if snapshot is not None:
-                    for sobj, sprops in snapshot:
-                        if sobj is obj and prop in sprops:
-                            value = sprops[prop]
-                            break
-                if isinstance(value, Interp):
-                    value = value.b
-                if isinstance(default, Interp):
-                    value = default.get(value, t)
-                else:
-                    value = lerp(value, default, t)
-                setattr(obj, prop, value)
-
-
-class Stater:
-    def __init__(self):
-        self.states = {}
-        self.cur = None
-        self.snapshot = None
-        self.countdown = 0.0
-
-    def add(self, name):
-        s = State(name)
-        self.states[name] = s
-        return s
-
-    def go(self, name, instant=False):
-        new = self.states[name]
-        self.countdown = 0.0
-        if self.cur is not None:
-            self.cur.exit()
-        else:
-            instant = True
-        if not instant:
-            self.snapshot = new.snapshot()
-            self.cur = new
-            new.enter(self.snapshot)
-            self.countdown = new.interp_duration
-            if self.countdown == 0.0:
-                new.apply(None, None)
-        else:
-            self.cur = new
-            new.enter(None)
-            new.apply(None, None)
-        # needsStep is not modelled: every state here either blends or has
-        # targets that are already in place.
-        if self.countdown == 0.0:
-            new.apply(self.snapshot, 1.0)
-
-    def step(self, dt):
-        s = self.cur
-        if self.countdown == 0.0:
-            if s.duration < 0.0 or s.after is None or s.step_time < s.duration:
-                s.step(dt)
-            else:
-                self.go(s.after)
-        else:
-            t = 1.0 - self.countdown / s.interp_duration
-            s.apply(self.snapshot, min(1.0, t))
-            if 1.0 <= t:
-                self.countdown = 0.0
-                if s.duration == 0.0 and s.after is not None:
-                    self.go(s.after)
-            else:
-                self.countdown = self.countdown - dt
-                if self.countdown == 0.0:
-                    self.countdown = -1.0
-
-
-class Clock:
-    """app.Clock with a fixed frame: dt 0 on the first update, then the time
-    since the last update (the frame, and any frames it missed), capped."""
-
-    def __init__(self):
-        self.started = False
-        self.dt = 0.0
-        self.missed = 0.0
-
-    def update(self):
-        since = self.missed + DT
-        self.dt = 0.0 if not self.started else (MAX_DT if MAX_DT < since else since)
-        self.missed = 0.0
-        self.started = True
-
-    def skip(self):
-        self.missed = self.missed + DT
 
 
 # --- the parts ----------------------------------------------------------
@@ -616,6 +468,7 @@ class Day:
         # BoothEngine.start: the day's papers.
         self.papers = daypapers.Papers(assets, lib, pictures, DAY1_RULES, DT, self.sounds, MASTER)
         self.rulebook = self.papers.by_id["Rules"]
+        self.stamp_bar = stampbar.StampBar(assets, self.stamp_sound)
         self.weight_text = "---"
         self.weight = None
         self.clock = clock_picture(assets, 6.0)
@@ -648,6 +501,10 @@ class Day:
         ready = self.border.add("ready-to-call")
         ready.funcs = [["STEP", self.blink, False]]
         self.border.go("off", True)
+
+    def stamp_sound(self, sound):
+        if self.frame > 1:                       # the screen change's frame drops one-shot sounds
+            self.sounds.append((self.frame, sound))
 
     def shutter_sound(self, sound, look):
         if self.switch_given:
@@ -682,6 +539,7 @@ class Day:
         self.shutter.step(DT)
         self.papers.set_frame(self.frame)
         self.papers.update(DT, self.frame)
+        self.stamp_bar.update(DT)
         # Border.update: its clock, its states, then the figures.
         self.border_clock.update()
         self.border.step(self.border_clock.dt)
@@ -728,13 +586,7 @@ class Day:
                   color=COUNT_COLOR)
         if self.weight_text:
             raise ValueError("a weight is not drawn in 4a")
-        # The stamp bar, closed: 10 pixels show at the desk's right edge.
-        bx, sy = STAMP_BAR[0] - 10, by + STAMP_BAR[1]
-        top_h = pictures["StampBarTop.png"].size[1]
-        mid_h = pictures["StampBarMid.png"].size[1]
-        page.picture("StampBarTop.png", bx, sy)
-        page.picture("StampBarBot.png", bx, sy + top_h + mid_h)
-        page.picture("StampBarMid.png", bx, sy + top_h)
+        self.stamp_bar.draw(page)
         # The opening card.
         if self.card.active:
             gy = by + self.card.y
@@ -750,7 +602,8 @@ class Day:
 
 PICTURES = ["Shutter.png", "Counter.png", "ConsoleUnder.png", "Console.png", "ShutterSwitchDown.png",
             "ShutterSwitchUp.png", "Desk.png",
-            "StampBarTop.png", "StampBarMid.png", "StampBarBot.png", "CheckpointBack.png", "OuterBooth.png"]
+            "StampBarTop.png", "StampBarMid.png", "StampBarBot.png", "StampTop.png", "StampBotApproved.png",
+            "StampBotDenied.png", "CheckpointBack.png", "OuterBooth.png"]
 
 
 def run(assets, lib, pictures, strings):
@@ -810,6 +663,7 @@ def run(assets, lib, pictures, strings):
                 paused = False
                 day.sounds.append((frame, "hover-up"))
         if not paused and day.booth_flags.input:
+            day.stamp_bar.react(inp)             # the later child first
             day.papers.set_frame(frame)
             day.papers.react(inp)
             p = inp.pointers[0]
@@ -832,7 +686,7 @@ def run(assets, lib, pictures, strings):
             "button": day.button_look, "shutter": day.shutter.cur.name, "open_t": day.shutter_obj.open_t,
             "switch": day.switch_look, "paused": paused, "time": day.time,
             "booth_time": day.booth_time,
-            "papers": day.papers.state(),
+            "papers": day.papers.state(), "bar": day.stamp_bar.state(),
             "cursor": None if paused else inp.pointers[0].cursor,
         })
         name = None

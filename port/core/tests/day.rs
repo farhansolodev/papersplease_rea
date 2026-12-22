@@ -1,21 +1,22 @@
-//! Plays the start of day 1 (milestones 4a to 4e) frame by frame through
+//! Plays the start of day 1 (milestones 4a to 4f) frame by frame through
 //! the game and compares it with the Python reference's run: every frame's
 //! booth and border states, whether the opening card shows and its exact y,
 //! how many letters of the date are out, the booth button's look, the
 //! shutter's state and openT, the switch's look, whether the game is paused,
 //! the game clock; since 4c the cursor the parts chose; since 4e every
 //! paper in drawing order with its place, placement, state, drag, shadow,
-//! page and page stack; the frames on which the sounds start; 37 pictures
-//! byte for byte. The reference's input, frame by
+//! page and page stack; since 4f the stamp bar, its stamps and where their
+//! ink lands; the frames on which the sounds start; 43 pictures byte for
+//! byte. The reference's input, frame by
 //! frame (the mouse's place and button, Escape: the shutter switch clicked,
 //! Escape to pause, Escape to resume, the switch again, then the rulebook
 //! dragged closed, opened on the desk, thrown, dragged back, clicked, then
 //! opened again and turned through all its pages by its links, then the
-//! bulletin and the transcript), is played as real mouse and key presses. Needs two gitignored, game-derived
+//! bulletin and the transcript, then the stamp bar), is played as real mouse and key presses. Needs two gitignored, game-derived
 //! inputs; with either missing the test says so and passes without checking:
 //!
 //!     python -I scripts/build_assets/build_pack.py          -> build/assets/start.pack
-//!     python -I scripts/reference/boothscreen.py extracted/art/assets extracted/previews/m4e
+//!     python -I scripts/reference/boothscreen.py extracted/art/assets extracted/previews/m4f
 
 use std::path::{Path, PathBuf};
 
@@ -27,6 +28,7 @@ use pp_core::input::{Cursor, HostInput, Key};
 use pp_core::pack::Pack;
 use pp_core::pages::Gallery;
 use pp_core::raster::Screen;
+use pp_core::stamp_bar::StampKind;
 use pp_core::settings::{Saved, Settings};
 use pp_core::sound::Category;
 
@@ -83,8 +85,15 @@ type Paper = (String, f64, f64, String, String, bool, bool, i64, Vec<i64>);
 /// The papers in drawing order, and the cursor the parts chose (none while
 /// paused).
 type Desk = (Vec<Paper>, Option<String>);
+/// The stamp bar: state, x, whether it takes input; Approved's and Denied's
+/// state, y, handle y; how many inks so far, and the last one.
+type Bar = (String, f64, bool, [(String, f64, f64); 2], usize, Option<(String, i64, i64)>);
 
-const SOUNDS: [&str; 14] = [
+const SOUNDS: [&str; 18] = [
+    "stampbar-open",
+    "stampbar-close",
+    "stamp-down",
+    "stamp-up",
     "paper-totop",
     "paper-dragstart",
     "paper-dragstop",
@@ -104,7 +113,7 @@ const SOUNDS: [&str; 14] = [
 #[test]
 fn the_start_of_day_one_plays_as_the_reference_does() {
     let pack_path = root().join("build/assets/start.pack");
-    let out = root().join("extracted/previews/m4e");
+    let out = root().join("extracted/previews/m4f");
     let Ok(bytes) = std::fs::read(&pack_path) else {
         eprintln!("SKIPPED: {} not found", pack_path.display());
         return;
@@ -138,6 +147,7 @@ fn the_start_of_day_one_plays_as_the_reference_does() {
 
     let mut frames: Vec<Frame> = Vec::new();
     let mut desk: Vec<Desk> = Vec::new();
+    let mut bars: Vec<Bar> = Vec::new();
     let mut sounds: Vec<(i64, String)> = Vec::new();
     let mut checked = 0;
     for frame in 1..=want_frames.len() as i64 {
@@ -189,6 +199,14 @@ fn the_start_of_day_one_plays_as_the_reference_does() {
             Cursor::Hand => "HAND".to_string(),
         });
         desk.push((papers.collect(), cursor));
+        let (bar, inks) = day.stamp_bar();
+        let stamp = |kind| {
+            let s = bar.stamp(kind);
+            (s.state().to_string(), s.y, s.handle_y)
+        };
+        let last = inks.last().map(|i| (format!("{:?}", i.kind), i.x as i64, i.y as i64));
+        let stamps = [stamp(StampKind::Approved), stamp(StampKind::Denied)];
+        bars.push((bar.state().into(), bar.x, bar.takes_input, stamps, inks.len(), last));
         for (name, at) in &snapshots {
             if *at == frame {
                 let want = std::fs::read(out.join(format!("{name}.rgba"))).unwrap();
@@ -232,6 +250,12 @@ fn the_start_of_day_one_plays_as_the_reference_does() {
             _ => None,
         };
         assert_eq!(desk[i], (want_papers.collect(), cursor), "the papers and the cursor, frame {}", i + 1);
+        let b = f.get("bar").list();
+        let stamp = |at: usize| (b[at].str().to_string(), b[at + 1].float(), b[at + 2].float());
+        let inks = b[9].list();
+        let last = inks.last().map(|i| (i.list()[0].str().to_string(), i.list()[1].num().unwrap(), i.list()[2].num().unwrap()));
+        let want_bar: Bar = (b[0].str().into(), b[1].float(), b[2] == Json::Bool(true), [stamp(3), stamp(6)], inks.len(), last);
+        assert_eq!(bars[i], want_bar, "the stamp bar, frame {}", i + 1);
     }
     let GameScreen::Day(day) = game.screen() else { unreachable!() };
     assert_eq!(day.start_intro().map(i64::from), timeline.get("start_intro").num(), "the frame of start-intro");
