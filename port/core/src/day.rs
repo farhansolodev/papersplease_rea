@@ -18,26 +18,25 @@
 //! Since milestone 4c the rulebook lies at its dock on the counter: it can
 //! be dragged closed, opened on the desk on its contents page, thrown, and
 //! sent back to its dock (`desk.rs`). Since milestone 4d its pages turn
-//! (`booth_paper.rs`).
+//! (`booth_paper.rs`). Since milestone 4e the bulletin lies open on the desk
+//! and the transcript at its dock (`day_papers.rs`).
 //!
-//! Not here yet: the border's figures (milestone 6), the bulletin and the
-//! transcript (4e), the clock running and the stamp bar (4f), the booth's
-//! rules and travelers (milestone 5).
+//! Not here yet: the border's figures (milestone 6), the clock running and
+//! the stamp bar (4f), the booth's rules and travelers (milestone 5).
 
 use std::f64::consts::PI;
 
 use crate::aud::{AudioHost, Speaker};
-use crate::booth_paper::BoothPaper;
 use crate::button::{Background, Button, Look};
-use crate::desk::RULES_DOCK;
-use crate::facts::{paper_facts, rule_table};
+use crate::day_papers::{DayInfo, DayPapers};
 use crate::gdate;
 use crate::input::Input;
 use crate::pages::{Builder, Gallery};
-use crate::paper::{read_papers, rulebook_page_mask};
 use crate::picture::{Affine, Picture};
 use crate::raster::Quad;
 use crate::reveal_text::RevealText;
+use crate::seeds;
+use crate::settings::DATE_FORMATS;
 use crate::stater::{Curve, Host, Stater, Value, When};
 
 /// The day screen asks for no song.
@@ -65,8 +64,6 @@ const BORDER_H: i32 = 103;
 /// `Days.csv`, docs/DESIGN.md) and its confiscation (none).
 const DAY1_RULES: &str = "RuleNeedPassport;RuleArstotzkaOnly;";
 const DAY1_CONFISCATION: &str = "";
-/// The rulebook's input identity (the switch is 3, the border's button 4).
-const RULEBOOK_ENT: u32 = 5;
 
 /// `ConsoleEnt`'s static colours, the desk hint's, the shutter's shadow.
 const DATE_COLOR: u32 = 0xFF42_2A1C;
@@ -310,27 +307,15 @@ pub struct DayScreen {
     /// Every frame of the screen, shown or hidden (the papers' own clocks).
     ticks: u64,
     start_intro: Option<u32>,
-    rulebook: BoothPaper,
-}
-
-/// The rulebook as the booth makes it (`Booth.engine_onPapersAdded`, the
-/// `Paper` constructor): closed at its dock, on its contents page (the day
-/// has no page to open it to).
-fn make_rulebook(gallery: &mut Gallery) -> Result<BoothPaper, String> {
-    let papers_xml = gallery.data.get("Papers.xml").ok_or("Papers.xml is missing from the pack")?;
-    let facts_xml = gallery.data.get("Facts.xml").ok_or("Facts.xml is missing from the pack")?;
-    let (papers, sound_sets) = read_papers(papers_xml);
-    let def = papers.into_iter().find(|p| p.id == "Rules").ok_or("no Rules paper in Papers.xml")?;
-    let mask = rulebook_page_mask(facts_xml, DAY1_RULES, DAY1_CONFISCATION);
-    let facts = paper_facts(facts_xml, "Rules");
-    let sounds = sound_sets.get(&def.sounds).cloned().unwrap_or_default();
-    BoothPaper::docked(gallery, RULEBOOK_ENT, def, mask, &facts, &rule_table(DAY1_RULES), RULES_DOCK, sounds)
+    papers: DayPapers,
 }
 
 impl DayScreen {
     /// The `DayScreen` constructor for story day 1: the booth, then the
-    /// border scene. `dt` is this frame's time (the card types once).
-    pub fn new(gallery: &mut Gallery, dt: f64, speaker: &mut Speaker, audio: &mut dyn AudioHost) -> Result<DayScreen, String> {
+    /// border scene. `dt` is this frame's time (the card types once),
+    /// `date_format` the player's date format (an index), `master_seed` the
+    /// game's master seed.
+    pub fn new(gallery: &mut Gallery, dt: f64, date_format: i32, master_seed: i32, speaker: &mut Speaker, audio: &mut dyn AudioHost) -> Result<DayScreen, String> {
         let pic = |g: &Gallery, f: &str| g.picture(f).ok_or_else(|| format!("{f} is missing from the pack"));
         let pin = pic(gallery, "ClockPin.png")?;
         let pin_picture = gallery.pictures[pin].clone();
@@ -379,6 +364,7 @@ impl DayScreen {
         shutter_switch.x = SHUTTER_SWITCH.0;
         shutter_switch.y = SHUTTER_SWITCH.1;
 
+        let (short_date, long_date_format, _) = DATE_FORMATS[usize::try_from(date_format).ok().filter(|&i| i < DATE_FORMATS.len()).unwrap_or(0)];
         // The opening card: the long date and a line break (a story day's
         // title is the empty text, not missing).
         let font = gallery.font("title_tall").unwrap();
@@ -390,7 +376,7 @@ impl DayScreen {
         reveal.x = (BOOTH_W * 0.5 - reveal.width() as f64 * 0.5).floor();
         reveal.y = (BOOTH_H * 0.5 - reveal.height() as f64 * 0.5 - 20.0).floor();
         reveal.step_reveal(dt, speaker, audio);
-        let date_text = gdate::format(gdate::DAY1, "%y.%m.%d");
+        let date_text = gdate::format(gdate::DAY1, short_date);
         let border_ambient = speaker.play("border-ambient", audio);
         let booth_ambient = speaker.play("booth-ambient", audio);
         speaker.set_volume(border_ambient, 0.0, false);
@@ -420,8 +406,15 @@ impl DayScreen {
         // its states; the walk-in figure sets off.
         let band = BORDER_H - OUTER_BOOTH_BUTTON.1 as i32;
         let piece = |row: i32| Background::Piece { image: outer, src: [0, row, 56, band] };
-        // BoothEngine.start: the day's papers (only the rulebook yet).
-        let rulebook = make_rulebook(gallery)?;
+        // BoothEngine.start: the day's papers.
+        let info = DayInfo {
+            day: 1,
+            rules: DAY1_RULES,
+            confiscation: DAY1_CONFISCATION,
+            story_seed: seeds::new_game_story_seed(master_seed),
+            date_format: long_date_format,
+        };
+        let papers = DayPapers::new(gallery, &info)?;
 
         let mut outer_booth = Button::new("outer-booth", 4, "", Look::new("normal", piece(0), piece(0)));
         outer_booth.looks.push(Look::new("highlight", piece(band), piece(band)));
@@ -456,7 +449,7 @@ impl DayScreen {
             frames: 0,
             ticks: 0,
             start_intro: None,
-            rulebook,
+            papers,
         })
     }
 
@@ -499,12 +492,12 @@ impl DayScreen {
         &self.outer_booth.looks[self.outer_booth.current].name
     }
 
-    /// The frame (counted from the screen's first) of `start-intro`.
-    /// The rulebook, for the tests.
-    pub fn rulebook(&self) -> &BoothPaper {
-        &self.rulebook
+    /// The papers, for the tests.
+    pub fn papers(&self) -> &DayPapers {
+        &self.papers
     }
 
+    /// The frame (counted from the screen's first) of `start-intro`.
     pub fn start_intro(&self) -> Option<u32> {
         self.start_intro
     }
@@ -532,7 +525,7 @@ impl DayScreen {
         // The booth's children: the shutter moves with the game's clock.
         self.shutter.step(dt, &mut ShutterCtx { open_t: &mut self.open_t, switch: Some(&mut self.shutter_switch), speaker, audio });
         // Then the papers.
-        self.rulebook.desk.update(dt, self.ticks, speaker, audio);
+        self.papers.update(dt, self.ticks, speaker, audio);
 
         self.border_clock.update(dt);
         self.border.step(self.border_clock.dt, &mut BorderCtx { button: &mut self.outer_booth, time });
@@ -559,13 +552,13 @@ impl DayScreen {
     }
 
     /// The screen's input: the booth's parts, if they take input (not in
-    /// `off`), the later ones first: the rulebook (a child of the papers'
+    /// `off`), the later ones first: the papers (children of the papers'
     /// root), then the shutter switch (`Booth.shutterSwitch_onClick`).
     pub fn react(&mut self, input: &mut Input, speaker: &mut Speaker, audio: &mut dyn AudioHost) {
         if !self.parts.parts_input {
             return;
         }
-        self.rulebook.react(input, speaker, audio);
+        self.papers.react(input, speaker, audio);
         if self.shutter_switch.react((0.0, BOOTH_Y), input, speaker, audio) && self.booth.current() != "busy-with-border" {
             // With the shutter open, BoothEngine.closeShutter first: it acts
             // only on a traveler, and there is none yet.
@@ -610,7 +603,7 @@ impl DayScreen {
             t.padding_y = 2;
         });
         // The papers.
-        self.rulebook.desk.draw(&mut b, gallery);
+        self.papers.draw(&mut b, gallery);
         // The console, moved to the end of the booth's children then.
         let cy = by + CONSOLE_Y;
         whole(&mut b, self.pics.console, 0.0, cy);

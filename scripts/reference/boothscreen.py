@@ -7,7 +7,7 @@ the same quad rules as fontpage.py.
 
     python -I scripts/reference/boothscreen.py <assets dir> <out dir>
 
-for example `extracted/art/assets` and `extracted/previews/m4d` (gitignored).
+for example `extracted/art/assets` and `extracted/previews/m4e` (gitignored).
 It plays the first FRAMES frames and writes:
 
 - timeline.json: for every frame, the booth's and the border's states, the
@@ -35,9 +35,8 @@ and clicked at its dock (rulebook.py).
 
 What is left out on purpose (docs/milestone-4.md, "4a"): the border
 scene's figures (milestone 6; only the walk-in figure's distance is kept,
-for the moment it starts the booth's intro), the day's other papers (the
-bulletin and the transcript, 4e), the booth's engine, every click but the
-switch's and the rulebook's.
+for the moment it starts the booth's intro), the booth's engine, every
+click but the switch's and the papers'.
 
 The rules, as read (docs/booth-screen.md):
 
@@ -77,14 +76,15 @@ import json
 import math
 import os
 import sys
+from concurrent.futures import ProcessPoolExecutor
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import daypapers  # noqa: E402
 import faces  # noqa: E402
 import fontpage  # noqa: E402
 import fonts  # noqa: E402
 import gdate  # noqa: E402
 import inputs  # noqa: E402
-import rulebook as rulebookmod  # noqa: E402
 import text as textmod  # noqa: E402
 import titlescreen  # noqa: E402
 from introscreen import built_letters, lerp_scale  # noqa: E402
@@ -92,7 +92,8 @@ from PIL import Image  # noqa: E402
 
 W, H = fontpage.W, fontpage.H
 DT = 1.0 / 60.0
-FRAMES = 1750
+FRAMES = 2100
+MASTER = 12345                   # the master seed (it picks the third headline)
 
 # Desktop layout values (booth-layout.md, scripts/reference/layout.py).
 BOOTH_Y = 103
@@ -123,7 +124,9 @@ SNAPSHOTS = ["card_typing", "card_full", "card_falling", "card_bounce", "booth_h
              "rulebook_lifted", "rulebook_closed_drag", "rulebook_returning", "rulebook_opening", "rulebook_open",
              "rulebook_thrown", "rulebook_closing", "rulebook_home",
              "page_basic", "page_map", "page_antegria", "page_arstotzka", "page_impor", "page_kolechia",
-             "page_obristan", "page_republia", "page_unitedfed", "page_booth", "page_last", "page_reopened"]
+             "page_obristan", "page_republia", "page_unitedfed", "page_booth", "page_last", "page_reopened",
+             "bulletin_lesson", "bulletin_booth", "bulletin_news", "papers_swapped", "bulletin_notice",
+             "bulletin_docked", "transcript_open", "all_open"]
 MAX_DT = 0.1                     # app.Clock.maxDeltaTime
 
 # The input (milestone 4b), in frames after start-intro: what is pressed on
@@ -187,9 +190,9 @@ def rulebook_script(snaps):
     page = (277, 120)
     home, prev, nxt = (16, 8), (18, 150), (227, 150)
 
-    def click(at, snap=None, slip=0):
+    def click(at, snap=None, slip=0, origin=None):
         nonlocal t
-        x, y = page[0] + at[0], page[1] + at[1]
+        x, y = (origin or page)[0] + at[0], (origin or page)[1] + at[1]
         hold(t, t + 4, (x, y), False)
         hold(t + 4, t + 5, (x, y), True)
         hold(t + 5, t + 7, (x + slip, y), True)
@@ -242,6 +245,33 @@ def rulebook_script(snaps):
     hold(t + 24, t + 50, (400, 200), True)
     hold(t + 50, t + 60, (400, 200), False)
     snaps[t + 59] = "page_reopened"
+    t += 60
+
+    # Milestone 4e: the other papers. The bulletin has lain open under the
+    # rulebook (its page at 298, 105 on the screen; its foot shows below).
+    sheet, onward, back = (298, 105), (140, 191), (8, 191)
+
+    def drag(p, q, wait, snap=None):
+        nonlocal t
+        hold(t, t + 2, p, False)
+        hold(t + 2, t + 4, p, True)
+        move(t + 4, t + 24, p, q, True)
+        hold(t + 24, t + 44, q, True)
+        hold(t + 44, t + 44 + wait, q, False)
+        t += 44 + wait
+        if snap:
+            snaps[t - 1] = snap
+    click(onward, "bulletin_lesson", origin=sheet)    # from under the rulebook: silent, on top, next page
+    click(onward, "bulletin_booth", origin=sheet)
+    click(onward, "bulletin_news", origin=sheet)
+    click(onward, origin=sheet)                       # no next corner on the last page
+    click(back, origin=sheet)
+    click(nxt, "papers_swapped", origin=(277, 120))   # the rulebook beside it: on top again, its last page
+    click(back, origin=sheet)
+    click(back, "bulletin_notice", origin=sheet)      # the first page again
+    drag((400, 290), (60, 200), 60, "bulletin_docked")        # over the counter: closed, home
+    drag((89, 297), (480, 200), 12, "transcript_open")        # the transcript onto the desk
+    drag((52, 292), (290, 210), 12, "all_open")               # the bulletin beside them
     return out
 
 
@@ -583,9 +613,9 @@ class Day:
         empty = self.booth.add("empty")
         empty.targets = [(self.card, {"active": False})]
         self.booth.go("off", True)
-        # BoothEngine.start: the day's papers (here only the rulebook; 4e
-        # adds the bulletin and the transcript).
-        self.rulebook = rulebookmod.Rulebook(assets, lib, pictures, DAY1_RULES, DT, self.sounds)
+        # BoothEngine.start: the day's papers.
+        self.papers = daypapers.Papers(assets, lib, pictures, DAY1_RULES, DT, self.sounds, MASTER)
+        self.rulebook = self.papers.by_id["Rules"]
         self.weight_text = "---"
         self.weight = None
         self.clock = clock_picture(assets, 6.0)
@@ -650,8 +680,8 @@ class Day:
         # The booth's children: the shutter, with the game's clock; then
         # the papers.
         self.shutter.step(DT)
-        self.rulebook.frame = self.frame
-        self.rulebook.update(DT, self.frame)
+        self.papers.set_frame(self.frame)
+        self.papers.update(DT, self.frame)
         # Border.update: its clock, its states, then the figures.
         self.border_clock.update()
         self.border.step(self.border_clock.dt)
@@ -687,7 +717,7 @@ class Day:
         hy = (DESK_H + 0.0 - 5.0) - hh
         page.text(ui, hint, hx, by + hy, color=HINT_COLOR, background=HINT_BACK, padding_x=6, padding_y=2)
         # The papers.
-        self.rulebook.draw(page)
+        self.papers.draw(page)
         # The console, moved to the end of the booth's children then.
         cy = by + CONSOLE_Y
         page.picture("Console.png", 0, cy)
@@ -733,7 +763,6 @@ def run(assets, lib, pictures, strings):
     resume_pressing = False
     opened_at = closed_at = None
     inp = inputs.Input()
-    rulebook_ent = object()          # the rulebook's input identity
     for frame in range(1, FRAMES + 1):
         day.frame = frame
         held = {what for at, what in script if at <= frame < at + HOLD}
@@ -781,8 +810,8 @@ def run(assets, lib, pictures, strings):
                 paused = False
                 day.sounds.append((frame, "hover-up"))
         if not paused and day.booth_flags.input:
-            day.rulebook.frame = frame
-            day.rulebook.react(inp, rulebook_ent)
+            day.papers.set_frame(frame)
+            day.papers.react(inp)
             p = inp.pointers[0]
             if p.capturing is None and inputs.inside(SWITCH_RECT, p.world[0], p.world[1]):
                 p.set_cursor("HAND")
@@ -797,16 +826,13 @@ def run(assets, lib, pictures, strings):
                     opened_at = frame
                 else:
                     closed_at = frame
-        rb = day.rulebook.state()
         frames.append({
             "frame": frame, "booth": day.booth.cur.name, "border": day.border.cur.name,
             "card": day.card.active, "card_y": day.card.y, "shown": day.reveal.shown(),
             "button": day.button_look, "shutter": day.shutter.cur.name, "open_t": day.shutter_obj.open_t,
             "switch": day.switch_look, "paused": paused, "time": day.time,
             "booth_time": day.booth_time,
-            "rb_x": rb["x"], "rb_y": rb["y"], "rb_placement": rb["placement"], "rb_state": rb["state"],
-            "rb_dragging": rb["dragging"], "rb_shadow": rb["shadow"],
-            "rb_page": rb["page"], "rb_stack": rb["stack"],
+            "papers": day.papers.state(),
             "cursor": None if paused else inp.pointers[0].cursor,
         })
         name = None
@@ -845,10 +871,33 @@ def run(assets, lib, pictures, strings):
         "date": day.date_text,
         "card_text": day.reveal.text,
         "card_xy": [day.reveal.x, day.reveal.y],
+        "master": MASTER,
         "rulebook_mask": day.rulebook.mask,
+        "bulletin_facts": day.papers.bulletin_facts,
+        "bulletin_mask": day.papers.by_id["Bulletin"].mask,
         "rulebook_marks": [[v.name, v.kind, v.x, v.y, v.size[0], v.size[1]] for v in day.rulebook.placed],
     }
     return timeline, {name: quads for f, (name, quads) in snaps.items()}
+
+
+_pictures = None
+
+
+def _start_worker(pictures):
+    global _pictures
+    _pictures = pictures
+
+
+def _draw_one(job):
+    """One snapshot drawn and written (in a process of its own: the pixel
+    drawing is nearly all of the running time)."""
+    out, name, quads = job
+    data = fontpage.draw(quads, _pictures)
+    with open(os.path.join(out, name + ".rgba"), "wb") as f:
+        f.write(data)
+    im = Image.frombytes("RGBA", (W, H), data).convert("RGB")
+    im.save(os.path.join(out, name + ".png"))
+    im.resize((W * 3, H * 3), Image.NEAREST).save(os.path.join(out, name + "_x3.png"))
 
 
 def main(argv):
@@ -868,13 +917,10 @@ def main(argv):
     for name in SNAPSHOTS:
         if name not in snaps:
             raise SystemExit("snapshot %s was not taken" % name)
-        data = fontpage.draw(snaps[name], pictures)
-        with open(os.path.join(out, name + ".rgba"), "wb") as f:
-            f.write(data)
-        im = Image.frombytes("RGBA", (W, H), data).convert("RGB")
-        im.save(os.path.join(out, name + ".png"))
-        im.resize((W * 3, H * 3), Image.NEAREST).save(os.path.join(out, name + "_x3.png"))
         print("%s: frame %d, %d quads" % (name, timeline["snapshots"][name], len(snaps[name])))
+    workers = max(1, (os.cpu_count() or 2) // 2)
+    with ProcessPoolExecutor(workers, initializer=_start_worker, initargs=(pictures,)) as pool:
+        list(pool.map(_draw_one, [(out, name, snaps[name]) for name in SNAPSHOTS]))
     print("%d frames; start-intro on frame %s; date %r; card text %r at %s -> %s"
           % (len(timeline["frames"]), timeline["start_intro"], timeline["date"], timeline["card_text"],
              timeline["card_xy"], out))

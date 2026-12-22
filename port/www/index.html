@@ -309,6 +309,9 @@ async function main() {
   window.ppConfig = {
     page,
     p: parseInt(params.get('p') || '0', 10) || 0,
+    // The game's master seed, 0 to 16,777,214 (docs/run-and-seeds.md): a
+    // new one at each start, or &seed=N to play the same one again.
+    seed: params.has('seed') ? parseInt(params.get('seed'), 10) || 0 : Math.floor(Math.random() * 16777215),
     pack,
     songs: Object.keys(songs).sort(),
     musicVolume: settings.musicVolume,

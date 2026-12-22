@@ -14,6 +14,15 @@ below this header. "Tested" means it was actually run; otherwise write
 **Still broken / not tested:** be honest
 ```
 
+## 2026-12-22 Milestone 4e: the bulletin and the transcript (step 20)
+
+**Changed:** new `port/core/src/{day_papers,bulletin,news,days,tabtree,seeds}.rs`, `port/core/tests/bulletin.rs`, `scripts/reference/daypapers.py`. Edited: `port/core/src/{booth_paper,day,desk,game,lib,paper,rand}.rs`, `port/core/tests/{day,common/mod}.rs`, `port/web/src/main.rs` and `port/www/index.html` (the seed), `scripts/reference/{rulebook,boothscreen,pages}.py`, `scripts/build_assets/build_pack.py`, `scripts/checks/web_offline_check.mjs` (step 1l; references now in `m4e`), docs below. No download, no game launch.
+**Why:** the next step of `PROGRESS.md`; the user asked to keep going until their input is needed.
+**Tested how:** `build_pack.py`; `boothscreen.py` and `daypapers.py --all` into `extracted/previews/m4e`; every `pp_core` test program; three deliberate faults, one at a time (a paper does not rise, `paper-totop` on every press, an ordinary sort); `build_web.py`; `web_offline_check.mjs 8080 day` and `rest` at the same time (headless Edge).
+**Result:** 119 unit tests; `tests/day.rs`: 2,100 frames, 123 sound starts, 37 pictures identical at the first run; `tests/bulletin.rs`: 1,240 bulletins equal, after two fixes (the tests' JSON reader; a fact set on days without a notice); each fault caught. Browser: both parts passed at the first run (3 min 9 s, 2 min 49 s). WebAssembly 26,618,070 bytes, start pack 2,239,136 (101 files).
+**Docs corrected:** `papers-on-desk.md` (the bulletin's page mask was listed as not studied), `DESIGN.md` (one row), `milestone-4.md`, `PROGRESS.md`. Searched `docs/` for "4e", "m4d", "Bulletin/PageMask", "Transcript", "toTop", "master seed".
+**Still broken / not tested:** not tried by the user; nothing against the running game; other days' bulletins on screen; Firefox; the sounds by ear.
+
 ## 2026-12-22 Correction: dates are written in the long form
 
 **Changed:** `scripts/reference/booth.py` (`format_date`), `docs/fact-values.md`, `docs/value-helpers.md`, `docs/booth-screen.md`.

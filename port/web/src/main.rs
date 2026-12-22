@@ -85,6 +85,8 @@ struct Config {
     stretch: bool,
     /// The game's settings as the page keeps them, if it has any.
     saved: Option<Saved>,
+    /// The master seed (`&seed=N`, else a random one).
+    seed: i32,
 }
 
 #[cfg(target_arch = "wasm32")]
@@ -119,6 +121,7 @@ fn read_config() -> Config {
         sound_volume: setting(get(&cfg, "soundVolume").as_f64().unwrap_or(1.0)),
         stretch: get(&cfg, "stretch").as_bool().unwrap_or(false),
         saved,
+        seed: get(&cfg, "seed").as_f64().unwrap_or(0.0) as i32,
     }
 }
 
@@ -133,6 +136,7 @@ fn read_config() -> Config {
         sound_volume: 1.0,
         stretch: false,
         saved: None,
+        seed: 0,
     }
 }
 
@@ -227,7 +231,7 @@ fn start_mode(config: &mut Config, player: &mut Player) -> Mode {
     };
     info!("start pack loaded: {} fonts, {} pictures", gallery.fonts.len(), gallery.pictures.len());
     match config.page.as_str() {
-        page @ ("title" | "intro" | "day") => match game_run(gallery, &pack, config.saved.as_ref(), page, player) {
+        page @ ("title" | "intro" | "day") => match game_run(gallery, &pack, config.saved.as_ref(), page, config.seed, player) {
             Ok(run) => Mode::Title(Box::new(run)),
             Err(e) => {
                 error!("{page} screen: {e}");
@@ -253,7 +257,7 @@ fn start_mode(config: &mut Config, player: &mut Player) -> Mode {
 /// from the intro pages or day 1's screen), with the speaker reading
 /// `Sounds.xml` and the settings the page kept (a desktop game starts with
 /// nudity on).
-fn game_run(gallery: Gallery, pack: &Pack, saved: Option<&Saved>, page: &str, player: &mut Player) -> Result<GameRun, String> {
+fn game_run(gallery: Gallery, pack: &Pack, saved: Option<&Saved>, page: &str, seed: i32, player: &mut Player) -> Result<GameRun, String> {
     let xml = pack.get("data/Sounds.xml").ok_or("data/Sounds.xml is missing from the pack")?;
     let defs = SoundDefs::parse(std::str::from_utf8(xml).map_err(|_| "Sounds.xml is not UTF-8")?)?;
     let cursor = |file: &str| -> Result<(usize, u32, u32), String> {
@@ -261,12 +265,14 @@ fn game_run(gallery: Gallery, pack: &Pack, saved: Option<&Saved>, page: &str, pl
         Ok((i, gallery.pictures[i].width, gallery.pictures[i].height))
     };
     let (arrow, hand) = (cursor("CursorArrow.png")?, cursor("CursorHand.png")?);
+    let mut game = match page {
+        "intro" => Game::new_intro(defs, Settings::new(true, saved)),
+        "day" => Game::new_day(defs, Settings::new(true, saved)),
+        _ => Game::new(&gallery, defs, Settings::new(true, saved), player)?,
+    };
+    game.master_seed = seed;
     Ok(GameRun {
-        game: match page {
-            "intro" => Game::new_intro(defs, Settings::new(true, saved)),
-            "day" => Game::new_day(defs, Settings::new(true, saved)),
-            _ => Game::new(&gallery, defs, Settings::new(true, saved), player)?,
-        },
+        game,
         gallery,
         screen: Screen::new(),
         arrow,

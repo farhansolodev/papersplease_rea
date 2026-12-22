@@ -74,7 +74,16 @@ impl Json {
                 while let Some(x) = c.next() {
                     match x {
                         '"' => break,
-                        '\\' => s.push(c.next().unwrap()),
+                        '\\' => match c.next().unwrap() {
+                            'n' => s.push('\n'),
+                            't' => s.push('\t'),
+                            'r' => s.push('\r'),
+                            'u' => {
+                                let hex: String = (0..4).map(|_| c.next().unwrap()).collect();
+                                s.extend(u32::from_str_radix(&hex, 16).ok().and_then(char::from_u32));
+                            }
+                            x => s.push(x),
+                        },
                         x => s.push(x),
                     }
                 }

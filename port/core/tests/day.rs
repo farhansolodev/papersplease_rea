@@ -1,19 +1,21 @@
-//! Plays the start of day 1 (milestones 4a to 4d) frame by frame through
+//! Plays the start of day 1 (milestones 4a to 4e) frame by frame through
 //! the game and compares it with the Python reference's run: every frame's
 //! booth and border states, whether the opening card shows and its exact y,
 //! how many letters of the date are out, the booth button's look, the
 //! shutter's state and openT, the switch's look, whether the game is paused,
-//! the game clock; since 4c the rulebook's place, placement, state, drag
-//! and shadow and the cursor the parts chose, since 4d its page and page
-//! stack; the frames on which the sounds start; 29 pictures byte for byte. The reference's input, frame by
+//! the game clock; since 4c the cursor the parts chose; since 4e every
+//! paper in drawing order with its place, placement, state, drag, shadow,
+//! page and page stack; the frames on which the sounds start; 37 pictures
+//! byte for byte. The reference's input, frame by
 //! frame (the mouse's place and button, Escape: the shutter switch clicked,
 //! Escape to pause, Escape to resume, the switch again, then the rulebook
 //! dragged closed, opened on the desk, thrown, dragged back, clicked, then
-//! opened again and turned through all its pages by its links), is played as real mouse and key presses. Needs two gitignored, game-derived
+//! opened again and turned through all its pages by its links, then the
+//! bulletin and the transcript), is played as real mouse and key presses. Needs two gitignored, game-derived
 //! inputs; with either missing the test says so and passes without checking:
 //!
 //!     python -I scripts/build_assets/build_pack.py          -> build/assets/start.pack
-//!     python -I scripts/reference/boothscreen.py extracted/art/assets extracted/previews/m4d
+//!     python -I scripts/reference/boothscreen.py extracted/art/assets extracted/previews/m4e
 
 use std::path::{Path, PathBuf};
 
@@ -75,9 +77,12 @@ fn root() -> PathBuf {
 /// paused, the game clock, the booth's own clock.
 type Frame = (String, String, bool, f64, usize, String, String, f64, String, bool, f64, f64);
 
-/// The rulebook in one frame: x, y, placement, state, dragging, shadow; the
-/// cursor the parts chose (none while paused); its page and page stack.
-type Rulebook = (f64, f64, String, String, bool, bool, Option<String>, i64, Vec<i64>);
+/// One paper: id, x, y, placement, state, dragging, shadow, page, page
+/// stack.
+type Paper = (String, f64, f64, String, String, bool, bool, i64, Vec<i64>);
+/// The papers in drawing order, and the cursor the parts chose (none while
+/// paused).
+type Desk = (Vec<Paper>, Option<String>);
 
 const SOUNDS: [&str; 14] = [
     "paper-totop",
@@ -99,7 +104,7 @@ const SOUNDS: [&str; 14] = [
 #[test]
 fn the_start_of_day_one_plays_as_the_reference_does() {
     let pack_path = root().join("build/assets/start.pack");
-    let out = root().join("extracted/previews/m4d");
+    let out = root().join("extracted/previews/m4e");
     let Ok(bytes) = std::fs::read(&pack_path) else {
         eprintln!("SKIPPED: {} not found", pack_path.display());
         return;
@@ -113,6 +118,7 @@ fn the_start_of_day_one_plays_as_the_reference_does() {
     let mut gallery = Gallery::from_pack(&pack).unwrap();
     let defs = SoundDefs::parse(std::str::from_utf8(pack.get("data/Sounds.xml").unwrap()).unwrap()).unwrap();
     let mut game = Game::new_day(defs, Settings::new(true, None));
+    game.master_seed = timeline.get("master").num().unwrap() as i32;
     let (mut audio, mut page) = (Audio::default(), Page);
     let snapshots: Vec<(String, i64)> = match timeline.get("snapshots") {
         Json::Obj(items) => items.iter().map(|(k, v)| (k.clone(), v.num().unwrap())).collect(),
@@ -131,7 +137,7 @@ fn the_start_of_day_one_plays_as_the_reference_does() {
     assert_eq!(host.len(), want_frames.len(), "the reference's input, one per frame");
 
     let mut frames: Vec<Frame> = Vec::new();
-    let mut rulebook: Vec<Rulebook> = Vec::new();
+    let mut desk: Vec<Desk> = Vec::new();
     let mut sounds: Vec<(i64, String)> = Vec::new();
     let mut checked = 0;
     for frame in 1..=want_frames.len() as i64 {
@@ -164,35 +170,25 @@ fn the_start_of_day_one_plays_as_the_reference_does() {
             game.time(),
             day.booth_time(),
         ));
-        let book = day.rulebook();
-        let rb = &book.desk;
         let paused = game.change_state() == State::Paused;
-        rulebook.push((
-            rb.pos.0,
-            rb.pos.1,
-            match rb.placement {
+        let papers = day.papers().papers().iter().map(|p| {
+            let d = &p.desk;
+            let placement = match d.placement {
                 Placement::Outer => "OUTER",
                 Placement::Inner => "INNER",
-            }
-            .into(),
-            match rb.state {
+            };
+            let state = match d.state {
                 DeskState::Revealing => "REVEALING",
                 DeskState::Normal => "NORMAL",
-            }
-            .into(),
-            rb.dragging,
-            rb.shadow,
-            if paused {
-                None
-            } else {
-                game.input.pointer.cursor.map(|c| match c {
-                    Cursor::Arrow => "ARROW".to_string(),
-                    Cursor::Hand => "HAND".to_string(),
-                })
-            },
-            book.page() as i64,
-            book.stack().iter().map(|&p| p as i64).collect(),
-        ));
+            };
+            let stack = p.stack().iter().map(|&p| p as i64).collect();
+            (p.id().into(), d.pos.0, d.pos.1, placement.into(), state.into(), d.dragging, d.shadow, p.page() as i64, stack)
+        });
+        let cursor = game.input.pointer.cursor.filter(|_| !paused).map(|c| match c {
+            Cursor::Arrow => "ARROW".to_string(),
+            Cursor::Hand => "HAND".to_string(),
+        });
+        desk.push((papers.collect(), cursor));
         for (name, at) in &snapshots {
             if *at == frame {
                 let want = std::fs::read(out.join(format!("{name}.rgba"))).unwrap();
@@ -225,21 +221,17 @@ fn the_start_of_day_one_plays_as_the_reference_does() {
             f.get("booth_time").float(),
         );
         assert_eq!(got, &want, "frame {}", i + 1);
-        let want_rb: Rulebook = (
-            f.get("rb_x").float(),
-            f.get("rb_y").float(),
-            f.get("rb_placement").str().into(),
-            f.get("rb_state").str().into(),
-            f.get("rb_dragging") == &Json::Bool(true),
-            f.get("rb_shadow") == &Json::Bool(true),
-            match f.get("cursor") {
-                Json::Str(c) => Some(c.clone()),
-                _ => None,
-            },
-            f.get("rb_page").num().unwrap(),
-            f.get("rb_stack").list().iter().map(|p| p.num().unwrap()).collect(),
-        );
-        assert_eq!(rulebook[i], want_rb, "the rulebook and the cursor, frame {}", i + 1);
+        let want_papers = f.get("papers").list().iter().map(|p| {
+            let v = p.list();
+            let yes = |i: usize| v[i] == Json::Bool(true);
+            let stack = v[8].list().iter().map(|p| p.num().unwrap()).collect();
+            (v[0].str().into(), v[1].float(), v[2].float(), v[3].str().into(), v[4].str().into(), yes(5), yes(6), v[7].num().unwrap(), stack)
+        });
+        let cursor = match f.get("cursor") {
+            Json::Str(c) => Some(c.clone()),
+            _ => None,
+        };
+        assert_eq!(desk[i], (want_papers.collect(), cursor), "the papers and the cursor, frame {}", i + 1);
     }
     let GameScreen::Day(day) = game.screen() else { unreachable!() };
     assert_eq!(day.start_intro().map(i64::from), timeline.get("start_intro").num(), "the frame of start-intro");

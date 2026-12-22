@@ -1,20 +1,21 @@
 //! A paper of the booth with its pages (`play.day.booth.Paper`): the desk
 //! item (`desk.rs`) showing one page at a time, the links that turn its
-//! pages, and the page stack. Since milestone 4d, for the rulebook
-//! (docs/milestone-4.md, "4d"; docs/page-layout.md);
+//! pages, and the page stack. Since milestone 4d, for the rulebook; since
+//! 4e also the bulletin and the transcript (docs/milestone-4.md, "4d" and
+//! "4e"; docs/page-layout.md);
 //! scripts/reference/rulebook.py does the same.
 //!
 //! Every page the paper has is laid out when it is made. The game lays a
 //! page out each time it is turned to; the result is the same for a page
-//! with nothing random on it, as all the rulebook's are.
+//! with nothing random on it, as all pages of these three are.
 //!
 //! Not here yet: the links the booth handles itself (other words starting
-//! with `#`; the rulebook has none), the news renames of a fact.
+//! with `#`; these three have none).
 
 use std::collections::HashMap;
 
 use crate::aud::{AudioHost, Speaker};
-use crate::desk::{DeskPaper, DeskPics, Dock};
+use crate::desk::{DeskPaper, DeskPics, Dock, Reveal};
 use crate::facts::FactValue;
 use crate::input::{EntId, Input};
 use crate::pages::Gallery;
@@ -78,10 +79,24 @@ fn stack_after(stack: &mut Vec<usize>, index: usize) {
     }
 }
 
+/// What a paper is made from, besides its facts.
+pub struct PaperSpec {
+    pub ent: EntId,
+    pub def: PaperDef,
+    /// Its page mask (`PageMask`; empty: every page).
+    pub mask: String,
+    /// The transcript's page count.
+    pub page_limit: Option<usize>,
+    pub dock: Dock,
+    pub reveal: Reveal,
+    pub sounds: SoundSet,
+}
+
 pub struct BoothPaper {
     pub desk: DeskPaper,
     def: PaperDef,
     mask: String,
+    page_limit: Option<usize>,
     /// The laid-out pages, by page number (none for a page it has not).
     leaves: Vec<Option<Leaf>>,
     page: usize,
@@ -91,26 +106,22 @@ pub struct BoothPaper {
 
 impl BoothPaper {
     /// The `Paper` constructor for a docking paper: its pages laid out, the
-    /// first one set, the closed paper at its dock. `rename` is the day's
-    /// rule table, `facts` the paper's facts, `mask` its page mask.
-    #[allow(clippy::too_many_arguments)]
-    pub fn docked(
+    /// first one set. `rename` gives the fact a mark's fact id stands for
+    /// (the day's rule table, the news).
+    pub fn new(
         gallery: &mut Gallery,
-        ent: EntId,
-        def: PaperDef,
-        mask: String,
+        spec: PaperSpec,
         facts: &HashMap<String, FactValue>,
         rename: &HashMap<String, String>,
-        dock: Dock,
-        sounds: SoundSet,
     ) -> Result<BoothPaper, String> {
+        let PaperSpec { ent, def, mask, page_limit, dock, reveal, sounds } = spec;
         if def.pages.is_empty() {
             return Err(format!("the paper {} has no page", def.id));
         }
         let outer_file = format!("papers/{}", def.outer.as_deref().unwrap_or(""));
         let outer = gallery.picture(&outer_file).ok_or_else(|| format!("{outer_file} is missing from the pack"))?;
         let outer_size = (gallery.pictures[outer].width as f64, gallery.pictures[outer].height as f64);
-        let nav = Nav { paper: &def, mask: mask.clone() };
+        let nav = Nav { paper: &def, mask: mask.clone(), page_limit };
         let first = page_shown(&nav, 0);
         let mut leaves = Vec::with_capacity(def.pages.len());
         for index in 0..def.pages.len() {
@@ -120,10 +131,19 @@ impl BoothPaper {
         let leaf = leaves[first].as_ref().unwrap();
         let pics = DeskPics { outer, page: leaf.page, shadow: leaf.shadow };
         let turn_sound = sounds.turn_page.clone();
-        let desk = DeskPaper::docked(ent, outer_size, leaf.size, dock, pics, leaf.placed.clone(), sounds);
+        let desk = DeskPaper::new(ent, outer_size, leaf.size, dock, reveal, pics, leaf.placed.clone(), sounds);
         let mut stack = Vec::new();
         stack_after(&mut stack, first);
-        Ok(BoothPaper { desk, def, mask, leaves, page: first, stack, turn_sound })
+        Ok(BoothPaper { desk, def, mask, page_limit, leaves, page: first, stack, turn_sound })
+    }
+
+    /// Its id in `Papers.xml`.
+    pub fn id(&self) -> &str {
+        &self.def.id
+    }
+
+    fn nav(&self) -> Nav<'_> {
+        Nav { paper: &self.def, mask: self.mask.clone(), page_limit: self.page_limit }
     }
 
     /// The open page's number in `Papers.xml` (0 is the first).
@@ -137,8 +157,7 @@ impl BoothPaper {
     }
 
     fn set_page(&mut self, index: usize) {
-        let nav = Nav { paper: &self.def, mask: self.mask.clone() };
-        let index = page_shown(&nav, index);
+        let index = page_shown(&self.nav(), index);
         // `page_shown` can end on a last page the mask leaves out, which is
         // not laid out: the page then stays (no paper has such a mask).
         let Some(leaf) = &self.leaves[index] else { return };
@@ -147,12 +166,18 @@ impl BoothPaper {
         self.desk.set_inner(leaf.size, leaf.page, leaf.shadow, leaf.placed.clone());
     }
 
-    /// `DeskItem.react`, then `Paper.onClick` for a click on a mark.
-    pub fn react(&mut self, input: &mut Input, speaker: &mut Speaker, audio: &mut dyn AudioHost) {
-        let Some(mark) = self.desk.react(input, speaker, audio) else { return };
-        let Some(link) = self.desk.placed[mark].link.clone() else { return };
-        let nav = Nav { paper: &self.def, mask: self.mask.clone() };
-        let turn = turn_for(&nav, self.page, &self.stack, &link);
+    /// `DeskItem.react`, then `Paper.onClick` for a click on a mark. True
+    /// when the paper moves to the top of the papers.
+    pub fn react(&mut self, on_top: bool, input: &mut Input, speaker: &mut Speaker, audio: &mut dyn AudioHost) -> bool {
+        let reaction = self.desk.react(on_top, input, speaker, audio);
+        if let Some(link) = reaction.clicked.and_then(|mark| self.desk.placed[mark].link.clone()) {
+            self.follow(&link, speaker, audio);
+        }
+        reaction.to_top
+    }
+
+    fn follow(&mut self, link: &str, speaker: &mut Speaker, audio: &mut dyn AudioHost) {
+        let turn = turn_for(&self.nav(), self.page, &self.stack, link);
         if turn == Turn::Silent {
             return;
         }
@@ -214,7 +239,7 @@ mod tests {
     #[test]
     fn links_turn_to_the_pages_the_paper_has() {
         let def = paper();
-        let nav = Nav { paper: &def, mask: "a-b-d-".into() };
+        let nav = Nav { paper: &def, mask: "a-b-d-".into(), page_limit: None };
         assert_eq!(turn_for(&nav, 1, &[0, 1], "#next"), Turn::To(3));
         assert_eq!(turn_for(&nav, 3, &[0, 3], "#prev"), Turn::To(1));
         assert_eq!(turn_for(&nav, 3, &[0, 3], "#home"), Turn::To(0));
@@ -231,7 +256,7 @@ mod tests {
     #[test]
     fn back_goes_to_the_page_before_in_the_stack() {
         let def = paper();
-        let nav = Nav { paper: &def, mask: String::new() };
+        let nav = Nav { paper: &def, mask: String::new(), page_limit: None };
         let mut stack = Vec::new();
         for page in [0, 2, 4, 1] {
             stack_after(&mut stack, page);
@@ -248,7 +273,7 @@ mod tests {
     #[test]
     fn a_page_the_paper_has_not_gives_the_next_one() {
         let def = paper();
-        let nav = Nav { paper: &def, mask: "b-d-".into() };
+        let nav = Nav { paper: &def, mask: "b-d-".into(), page_limit: None };
         assert_eq!(page_shown(&nav, 0), 1);
         assert_eq!(page_shown(&nav, 2), 3);
         assert_eq!(page_shown(&nav, 99), 4);

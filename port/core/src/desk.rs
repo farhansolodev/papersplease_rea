@@ -1,6 +1,7 @@
 //! A paper on the desk (`play.day.booth.DeskItem` made by a `Paper`), as
-//! far as milestone 4c needs it for the rulebook: closed on the counter
-//! side at its dock, or open on the desk; dragged, thrown, going back to
+//! far as the papers with a dock need it (the rulebook since milestone 4c,
+//! the bulletin and the transcript since 4e): closed on the counter side at
+//! its dock, or open on the desk; dragged, thrown, going back to
 //! its dock; its sounds, its cursor, its pictures cut to their clip
 //! rectangles. docs/desk-movement.md, docs/desk-pictures.md and
 //! docs/milestone-4.md ("4c"); scripts/reference/rulebook.py (on
@@ -41,6 +42,18 @@ pub struct Dock {
 
 /// The rulebook's dock (`Layout.dockPoints`, key `rules`).
 pub const RULES_DOCK: Dock = Dock { home: [113.0, 174.0, 26.0, 34.0], clamp: [0.0, 0.0, 570.0, 178.0] };
+/// The bulletin's and the transcript's (keys `bulletin`, `transcript`).
+pub const BULLETIN_DOCK: Dock = Dock { home: [42.0, 170.0, 21.0, 38.0], clamp: [0.0, 0.0, 570.0, 178.0] };
+pub const TRANSCRIPT_DOCK: Dock = Dock { home: [71.0, 171.0, 37.0, 46.0], clamp: [0.0, 0.0, 570.0, 178.0] };
+
+/// How a paper first appears (`data.Reveal`; the moving ones come later).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Reveal {
+    /// Closed at its dock.
+    Docked,
+    /// Open on the desk, this far from the desk's top left corner.
+    OnDesk(f64, f64),
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Placement {
@@ -264,6 +277,15 @@ pub struct DeskPics {
     pub shadow: usize,
 }
 
+/// What `react` led to.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Reaction {
+    /// The mark that was clicked (its index in `placed`).
+    pub clicked: Option<usize>,
+    /// The paper moves to the top of the papers.
+    pub to_top: bool,
+}
+
 /// A paper on the desk.
 pub struct DeskPaper {
     ent: EntId,
@@ -291,10 +313,10 @@ pub struct DeskPaper {
 }
 
 impl DeskPaper {
-    /// A docking paper made by the booth (`Paper` constructor): its reveal
-    /// is `DOCKED`, so it starts at its dock home, closed (`startRevealAnim`).
-    pub fn docked(ent: EntId, outer: (f64, f64), inner: (f64, f64), dock: Dock, pics: DeskPics, placed: Vec<Placed>, sounds: SoundSet) -> DeskPaper {
-        DeskPaper {
+    /// A docking paper made by the booth (`Paper` constructor), placed as
+    /// `startRevealAnim` places it.
+    pub fn new(ent: EntId, outer: (f64, f64), inner: (f64, f64), dock: Dock, reveal: Reveal, pics: DeskPics, placed: Vec<Placed>, sounds: SoundSet) -> DeskPaper {
+        let mut paper = DeskPaper {
             ent,
             outer,
             inner,
@@ -315,7 +337,13 @@ impl DeskPaper {
             drag_cur: (0.0, 0.0),
             drag_start_stage: (0.0, 0.0),
             touch: TouchDrag::default(),
+        };
+        if let Reveal::OnDesk(x, y) = reveal {
+            paper.pos = (BOOTH_INNER_CLAMP[0] + x, BOOTH_INNER_CLAMP[1] + y);
+            paper.set_placement(Placement::Inner);
+            paper.clamp_inner();
         }
+        paper
     }
 
     fn play(sound: &Option<String>, speaker: &mut Speaker, audio: &mut dyn AudioHost) {
@@ -387,10 +415,12 @@ impl DeskPaper {
         false
     }
 
-    /// `startCustomDrag`, `mouse` in booth coordinates.
-    fn start_drag(&mut self, mouse: (f64, f64), stage: (f64, f64), speaker: &mut Speaker, audio: &mut dyn AudioHost) {
+    /// `startCustomDrag`, `mouse` in booth coordinates; `on_top` is whether
+    /// the paper is the last of the papers. True when the drag starts (the
+    /// paper then moves to the top).
+    fn start_drag(&mut self, mouse: (f64, f64), stage: (f64, f64), on_top: bool, speaker: &mut Speaker, audio: &mut dyn AudioHost) -> bool {
         if self.state != State::Normal || self.dragging {
-            return;
+            return false;
         }
         self.drag_start_placement = self.placement;
         self.dragging = true;
@@ -404,9 +434,11 @@ impl DeskPaper {
         self.drag_cur = mouse;
         self.drag_start_stage = stage;
         self.touch.start(mouse);
-        // `toTop` plays when the paper is already the last of the papers
-        // (always while it is the only one).
-        Self::play(&self.sounds.to_top, speaker, audio);
+        // Only a paper that lies on top already sounds.
+        if on_top {
+            Self::play(&self.sounds.to_top, speaker, audio);
+        }
+        true
     }
 
     /// `updateCustomDrag`: the paper follows the pointer recorded in the
@@ -474,7 +506,7 @@ impl DeskPaper {
             self.drag_to(tick, dt, speaker, audio);
         }
         match self.state {
-            // DOCKED: done on the first frame.
+            // Both reveals are done on the first frame.
             State::Revealing => self.state = State::Normal,
             State::Normal if !self.dragging => match self.placement {
                 Placement::Outer => {
@@ -544,8 +576,9 @@ impl DeskPaper {
         }
     }
 
-    /// `DeskItem.react`. Returns the mark that was clicked, if one was.
-    pub fn react(&mut self, input: &mut Input, speaker: &mut Speaker, audio: &mut dyn AudioHost) -> Option<usize> {
+    /// `DeskItem.react`.
+    pub fn react(&mut self, on_top: bool, input: &mut Input, speaker: &mut Speaker, audio: &mut dyn AudioHost) -> Reaction {
+        let mut out = Reaction::default();
         let rect = self.world_rect();
         let mut held = false;
         if let Some(p) = input.pointer_over(self.ent, &rect) {
@@ -568,7 +601,7 @@ impl DeskPaper {
                 p.capture(self.ent);
             }
             if just_down {
-                self.start_drag((world.0, world.1 - BOOTH_Y), world, speaker, audio);
+                out.to_top = self.start_drag((world.0, world.1 - BOOTH_Y), world, on_top, speaker, audio);
             }
             if down {
                 self.drag_cur = (world.0, world.1 - BOOTH_Y);
@@ -576,9 +609,10 @@ impl DeskPaper {
             }
         }
         if self.dragging && !held {
-            return self.end_drag(speaker, audio);
+            out.clicked = self.end_drag(speaker, audio);
+            out.to_top = true;
         }
-        None
+        out
     }
 
     /// The item's quads: the drag shadow, the open page and its marks, or
@@ -636,7 +670,7 @@ mod tests {
 
     #[test]
     fn a_page_keeps_70_by_30_pixels_on_the_desk() {
-        let mut d = DeskPaper::docked(1, (26.0, 34.0), (246.0, 160.0), RULES_DOCK, DeskPics { outer: 0, page: 0, shadow: 0 }, Vec::new(), SoundSet::default());
+        let mut d = DeskPaper::new(1, (26.0, 34.0), (246.0, 160.0), RULES_DOCK, Reveal::Docked, DeskPics { outer: 0, page: 0, shadow: 0 }, Vec::new(), SoundSet::default());
         d.pos = (-500.0, 900.0);
         d.clamp_inner();
         assert_eq!(d.pos, (178.0 - 246.0 + 70.0, 217.0 - 30.0));
@@ -647,7 +681,7 @@ mod tests {
 
     #[test]
     fn the_rulebook_held_closed_stays_above_the_clamp_bottom() {
-        let d = DeskPaper::docked(1, (26.0, 34.0), (246.0, 160.0), RULES_DOCK, DeskPics { outer: 0, page: 0, shadow: 0 }, Vec::new(), SoundSet::default());
+        let d = DeskPaper::new(1, (26.0, 34.0), (246.0, 160.0), RULES_DOCK, Reveal::Docked, DeskPics { outer: 0, page: 0, shadow: 0 }, Vec::new(), SoundSet::default());
         // Over its own dock: held with its bottom at y 178.
         assert_eq!(d.dock_clamp((126.0, 185.0)), (126.0, 161.0));
         // Elsewhere: the same bottom, and inside x 0..570.
@@ -656,7 +690,7 @@ mod tests {
 
     #[test]
     fn the_way_home_rises_slides_and_drops() {
-        let mut d = DeskPaper::docked(1, (26.0, 34.0), (246.0, 160.0), RULES_DOCK, DeskPics { outer: 0, page: 0, shadow: 0 }, Vec::new(), SoundSet::default());
+        let mut d = DeskPaper::new(1, (26.0, 34.0), (246.0, 160.0), RULES_DOCK, Reveal::Docked, DeskPics { outer: 0, page: 0, shadow: 0 }, Vec::new(), SoundSet::default());
         let dt = 1.0 / 60.0;
         d.pos = (47.0, 74.0);
         let mut frames = 0;

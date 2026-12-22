@@ -131,6 +131,7 @@ class Page:
 class PaperDef:
     def __init__(self, node):
         self.id, self.nation = node.get("id"), node.get("nation") or ""
+        self.outer = node.get("outer")
         defaults = {k: v for k, v in node.attrib.items() if k in INHERITED}
         self.pages = [Page(p, defaults) for p in node.findall("page")]
 

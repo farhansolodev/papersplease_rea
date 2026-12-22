@@ -54,6 +54,9 @@ pub struct Game {
     pub speaker: Speaker,
     pub music: Music,
     pub settings: Settings,
+    /// The master seed everything random in a playthrough comes from
+    /// (docs/run-and-seeds.md). The host sets it before the first frame.
+    pub master_seed: i32,
     /// The settings' change counter when they were last applied (0 at the
     /// start, so the first frame applies them).
     settings_generation: u32,
@@ -119,6 +122,7 @@ impl Game {
             speaker: Speaker::new(defs),
             music: Music::new(),
             settings,
+            master_seed: 0,
             settings_generation: 0,
             fader: Fader::new(),
             screen: GameScreen::Empty,
@@ -297,7 +301,7 @@ impl Game {
             "title" => (GameScreen::Title(TitleScreen::new(gallery, false)?), Some(title::SONG)),
             "settings" => (GameScreen::Settings(SettingsScreen::new(gallery, &self.settings)?), Some(settings_screen::SONG)),
             "intro" => (GameScreen::Intro(Box::new(IntroScreen::new(gallery, self.dt, &mut self.speaker, audio)?)), Some(intro::SONG)),
-            "day" => (GameScreen::Day(Box::new(DayScreen::new(gallery, self.dt, &mut self.speaker, audio)?)), day::SONG),
+            "day" => (GameScreen::Day(Box::new(DayScreen::new(gallery, self.dt, self.settings.date_format_index(), self.master_seed, &mut self.speaker, audio)?)), day::SONG),
             other => return Err(format!("Screen not found: {other}")),
         };
         self.screen = screen;

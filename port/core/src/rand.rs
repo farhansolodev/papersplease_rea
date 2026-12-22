@@ -39,7 +39,7 @@ impl Rand {
 }
 
 /// `app.ArrayUtil.makeShuffled`: 0..count in a shuffled order, one draw each.
-fn make_shuffled(rand: &mut Rand, count: usize) -> Vec<usize> {
+pub fn make_shuffled(rand: &mut Rand, count: usize) -> Vec<usize> {
     let mut array: Vec<usize> = (0..count).collect();
     for i in 0..count {
         let n = count - i;

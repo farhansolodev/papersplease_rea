@@ -1,10 +1,11 @@
-"""The rulebook on the desk at the start of a day, milestones 4c and 4d
-(docs/milestone-4.md, "4c" and "4d"): a play.day.booth.Paper and its DeskItem, as
+"""A docking paper with pages on the desk, milestones 4c to 4e
+(docs/milestone-4.md; the rulebook, and since 4e the bulletin and the
+transcript, daypapers.py): a play.day.booth.Paper and its DeskItem, as
 the booth makes it (Booth.engine_onPapersAdded, the Paper constructor) and
 as it reacts and moves each frame (DeskItem.react and update). Built on
 deskmove.py (the movement, docs/desk-movement.md), pages.py (the page
 layout, docs/page-layout.md) and deskpics.py (clipping and picking a mark,
-docs/desk-pictures.md). Used by boothscreen.py.
+docs/desk-pictures.md). Used by daypapers.py.
 
 What is added here to those three:
 
@@ -17,8 +18,7 @@ What is added here to those three:
   frame's update and taken), the release;
 - the paper's sounds (the sound set `paper`: dragStart paper-dragstart,
   dragStop and drop paper-dragstop, toTop paper-totop) and `toTop` on a
-  press, which plays when the paper is already on top (always here: it is
-  the only paper);
+  press, which plays only when the paper is already on top;
 - the drawing: the drag shadow (the page in black at alpha 0.5, 4 right and
   4 down), the page and its marks, or the closed picture, each cut to its
   clip rectangle (DeskItem.clip, updateClipRects).
@@ -28,7 +28,7 @@ What is added here to those three:
   DeskItem.setInnerImage), the rule texts through the day's rule table
   (BoothEnv.getRemappedFactId) and the facts of Facts.xml (factlib.py).
 
-Left out (docs/milestone-4.md): the other papers (4e), the tilt draw, the double click (the inspect mode is not
+Left out (docs/milestone-4.md): the tilt draw, the double click (the inspect mode is not
 on day 1).
 """
 
@@ -136,37 +136,31 @@ def rule_table(rules):
     return {"Rule%d" % i: name for i, name in enumerate(r for r in rules.split(";") if r)}
 
 
-class Rulebook:
-    def __init__(self, assets, lib, pictures, rules, dt, sounds):
+class DeskBook:
+    """One docking paper. `value_text(fact)` gives a text mark's text,
+    `image_for(mark)` a picture mark's picture."""
+
+    def __init__(self, assets, lib, pictures, paper, mask, dt, sounds, dock, reveal, value_text, image_for,
+                 transcript_pages=None):
         self.assets, self.lib, self.pictures, self.sounds = assets, lib, pictures, sounds
-        self.rule_table = rule_table(rules)
-        text = open(os.path.join(assets, "data", "Facts.xml"), encoding="utf-8").read()
-        self.facts = factlib.FactLib(text).fact_defs
-        self.source = pages.picture_source(assets, "Rules")
+        self.value_text, self.source = value_text, image_for
         self.made_pages = {}
-        paper = [p for p in pages.load(assets) if p.id == "Rules"][0]
         self.paper = paper
-        self.mask = page_mask(assets, rules)
-        self.nav = pages.Nav(paper, self.mask)
+        self.mask = mask
+        self.nav = pages.Nav(paper, mask, transcript_pages)
         self.page_stack = []
         self.item = None
         self.set_page(0)
-        outer = Image.open(os.path.join(assets, "papers", "RulesOuter.png")).convert("RGBA")
-        pictures["papers/RulesOuter.png"] = outer
-        dock = L["dockPoints"]["rules"]
-        self.item = deskmove.DeskItem(outer=outer.size, inner=self.pictures[self.page].size, dock=dock, reveal=("DOCKED",))
+        self.outer = "papers/" + paper.outer
+        outer = Image.open(os.path.join(assets, self.outer)).convert("RGBA")
+        pictures[self.outer] = outer
+        self.item = deskmove.DeskItem(outer=outer.size, inner=self.pictures[self.page].size, dock=dock, reveal=reveal)
         self.item.touch = TouchDrag(dt)
         self.item.start_reveal()
         self.drag_start_stage = None
         self.frame = 0
 
     # -- the pages (4d)
-
-    def value_text(self, fact):
-        """BoothEnv.getLocalizedText for a mark of the rulebook: the fact id
-        through the rule table, then the fact's text (none: empty)."""
-        definition = self.facts.get("Rules/" + self.rule_table.get(fact, fact))
-        return definition.val_loc if definition is not None else ""
 
     def make_page(self, index):
         """The page's picture (a copy, its marker pixels painted over), its
@@ -181,12 +175,12 @@ class Rulebook:
         names = {}
         for v in placed:
             if v.kind == "image":
-                name = "made/rules-%d-mark-%d" % (index, v.index)
+                name = "made/%s-%d-mark-%d" % (self.paper.id, index, v.index)
                 picture = Image.new("RGBA", (v.picture.width, v.picture.height))
                 picture.putdata([((c >> 16) & 255, (c >> 8) & 255, c & 255, c >> 24) for c in v.picture.px])
                 self.pictures[name] = picture
                 names[v.index] = name
-        page, shadow_name = "made/rules-page-%d" % index, "made/rules-shadow-%d" % index
+        page, shadow_name = ("made/%s-%s-%d" % (self.paper.id, what, index) for what in ("page", "shadow"))
         self.pictures[page] = image
         shadow = image.copy()
         px = shadow.load()
@@ -308,9 +302,12 @@ class Rulebook:
                 return ("outer", None)
         return None
 
-    def react(self, inp, ent):
-        """DeskItem.react; `ent` is the item's input identity."""
+    def react(self, inp, ent, on_top):
+        """DeskItem.react; `ent` is the item's input identity, `on_top`
+        whether it is the last of the papers. True when it is moved to the
+        top (moveDepthToTop)."""
         item = self.item
+        moved = False
         item.events = []
         p = inp.pointer_over(ent, self.world_rect())
         if p is not None:
@@ -324,12 +321,13 @@ class Rulebook:
                     cursor = "HAND" if has_link else "ARROW"
             p.set_cursor(cursor)
             if p.just_down:
-                self.start_drag(p.world)
+                moved = self.start_drag(p.world, on_top)
             if p.down:
                 self.drag_cur = (p.world[0], p.world[1] - BOOTH_Y)
                 p.capture(ent)
         if item.dragging and (p is None or not p.down):
             out = item.end_drag()
+            moved = True
             if any(e.startswith("click") for e in out):
                 # getInnerVisualAt where the pointer last was, then
                 # Paper.onClick: a mark with a link is followed.
@@ -338,15 +336,18 @@ class Rulebook:
                     self.follow_link(at[1].mark.link)
         self._sounds(item.events)
         item.events = []
+        return moved
 
-    def start_drag(self, world):
+    def start_drag(self, world, on_top):
         item = self.item
         mouse = (world[0], world[1] - BOOTH_Y)
-        if item.start_drag(mouse):
-            self.drag_start_stage = world
-            self.drag_cur = mouse
-            # The paper is already the last of its parent's children.
+        if not item.start_drag(mouse):
+            return False
+        self.drag_start_stage = world
+        self.drag_cur = mouse
+        if on_top:
             item.events.append("sound toTop")
+        return True
 
     # -- drawing
 
@@ -390,7 +391,7 @@ class Rulebook:
         elif item.placement == deskmove.OUTER:
             clip = clip_to_screen(self.local_clip())
             w, h = item.outer
-            quads.append(clip_quad(fontpage.Quad("papers/RulesOuter.png", ox, oy, w, h, (0, 0, w, h),
+            quads.append(clip_quad(fontpage.Quad(self.outer, ox, oy, w, h, (0, 0, w, h),
                                                  0xFFFFFFFF), clip))
         page.quads += [q for q in quads if q is not None]
 
@@ -399,3 +400,19 @@ class Rulebook:
         return {"x": item.pos[0], "y": item.pos[1], "placement": item.placement, "state": item.state,
                 "dragging": item.dragging, "shadow": item.shadow,
                 "page": self.page_index, "stack": list(self.page_stack)}
+
+
+def rulebook(assets, lib, pictures, paper, rules, dt, sounds):
+    """The rulebook as the booth makes it (Booth.engine_onPapersAdded, the
+    Paper constructor), closed at its dock."""
+    table = rule_table(rules)
+    text = open(os.path.join(assets, "data", "Facts.xml"), encoding="utf-8").read()
+    facts = factlib.FactLib(text).fact_defs
+
+    def value_text(fact):
+        """BoothEnv.getLocalizedText: the fact id through the rule table,
+        then the fact's text (none: empty)."""
+        definition = facts.get("Rules/" + table.get(fact, fact))
+        return definition.val_loc if definition is not None else ""
+    return DeskBook(assets, lib, pictures, paper, page_mask(assets, rules), dt, sounds, L["dockPoints"]["rules"],
+                    ("DOCKED",), value_text, pages.picture_source(assets, "Rules"))

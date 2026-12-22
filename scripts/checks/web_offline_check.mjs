@@ -39,7 +39,7 @@
 //      the last NEXT fades to the title at rest, Theme playing on;
 //   4f. the start of day 1 (milestone 4a, ?page=day): the opening card with
 //      the whole date, identical to the Python reference
-//      (extracted/previews/m4d since milestone 4d, made by
+//      (extracted/previews/m4e since milestone 4e, made by
 //      scripts/reference/boothscreen.py; skipped without it); then the booth
 //      uncovered, identical to the reference but for the blinking booth
 //      button; booth-intro started;
@@ -63,12 +63,19 @@
 //      map), "Kolechia" on the map, the bookmark (the contents again): each
 //      page identical to the reference but for the cursor and the blinking
 //      button; paper-turnpage started;
+//   4j. the bulletin (milestone 4e, on the same day page): "Booth Info"
+//      clicked in the rulebook, then the bulletin's corner, which shows
+//      under it: the bulletin comes to the top and turns; on to its news
+//      page (the third headline is the master seed's, given in the
+//      address), one page back; the rulebook's corner beside it: the
+//      rulebook on top again; each identical to the reference but for the
+//      cursor and the blinking button;
 //   5. whether the page still starts with the network switched off, showing
 //      the same font page, and the title's Theme plays from the cache.
 //
 //   node scripts/checks/web_offline_check.mjs [port] [part]     (server running)
 //
-// `part` is `day` (only 4f to 4i, the day page) or `rest` (everything else);
+// `part` is `day` (only 4f to 4j, the day page) or `rest` (everything else);
 // without it, everything. The two parts use browsers of their own, so they
 // can run at the same time, which takes about half as long.
 //
@@ -90,7 +97,7 @@ const REFERENCE = path.join(ROOT, 'extracted', 'previews', 'm1');
 const TITLE_REFERENCE = path.join(ROOT, 'extracted', 'previews', 'm1b', 'title.rgba');
 const SETTINGS_REFERENCE = path.join(ROOT, 'extracted', 'previews', 'm3b', 'settings_a.rgba');
 const INTRO_REFERENCE = path.join(ROOT, 'extracted', 'previews', 'm3c');
-const DAY_REFERENCE = path.join(ROOT, 'extracted', 'previews', 'm4d');
+const DAY_REFERENCE = path.join(ROOT, 'extracted', 'previews', 'm4e');
 const PAUSE_REFERENCE = path.join(ROOT, 'extracted', 'previews', 'm4b');
 const AUDIO = path.join(ROOT, 'extracted', 'audio');
 const PROFILE_NAME = `_browser_profile_${PART}`;
@@ -500,7 +507,7 @@ async function dayStart() {
       await sleep(200);
     }
   };
-  await send('Page.navigate', { url: URL + '?page=day' });
+  await send('Page.navigate', { url: URL + '?page=day&seed=12345' });   // boothscreen.py's MASTER
   await start('day 1 to start');
   await evaluate(`(() => { window.ppStarts = []; const p = window.ppAudio, s = p.start.bind(p);
     p.start = (...a) => { window.ppStarts.push(a[2]); return s(...a); }; return 1; })()`);
@@ -662,20 +669,37 @@ async function rulebookPages() {
   await mouse('mouseReleased', 400, 200);
   await shows('rulebook_open', 400, 200, 'on the desk again');
   // The page lies at (277, 120); the same places as in the reference's script.
-  for (const [name, x, y, what] of [
+  const clicks = async (list) => {
+    for (const [name, x, y, what] of list) {
+      await mouse('mouseMoved', x, y);
+      await mouse('mousePressed', x, y);
+      await mouse('mouseReleased', x, y);
+      if (name) await shows(name, x, y, what);
+    }
+  };
+  await clicks([
     ['page_basic', 447, 166, 'Basic Rules'],
     ['page_map', 504, 270, 'the next corner'],
     ['page_kolechia', 445, 144, 'Kolechia on the map'],
     ['rulebook_open', 293, 128, 'the bookmark'],
-  ]) {
-    await mouse('mouseMoved', x, y);
-    await mouse('mousePressed', x, y);
-    await mouse('mouseReleased', x, y);
-    await shows(name, x, y, what);
-  }
+  ]);
   const turns = (await evaluate('window.ppStarts')).filter((f) => f.startsWith('paper-turnpage')).length;
   console.log(`   paper-turnpage started ${turns} times`);
   if (turns !== 4) throw new Error('paper-turnpage did not start once a page');
+
+  if (!existsSync(path.join(DAY_REFERENCE, 'bulletin_news.rgba'))) {
+    console.log('1l. SKIPPED: no reference bulletin in extracted/previews/m4e');
+    return;
+  }
+  console.log('1l. the bulletin (milestone 4e)');
+  await clicks([
+    ['page_reopened', 447, 200, 'Booth Info in the rulebook'],
+    ['bulletin_lesson', 438, 296, "the bulletin's corner under the rulebook"],
+    ['bulletin_booth', 438, 296, 'its next corner'],
+    ['bulletin_news', 438, 296, 'its next corner again'],
+    [null, 306, 296, 'one page back'],
+    ['papers_swapped', 504, 270, "the rulebook's corner beside it"],
+  ]);
 }
 
 async function waitFor(expression, what, ms = 60000) {
@@ -814,7 +838,7 @@ try {
   }
 
   if (PART === 'rest') {
-    console.log('1h to 1k. left to the part `day`');
+    console.log('1h to 1l. left to the part `day`');
   } else if (existsSync(path.join(DAY_REFERENCE, 'card_full.rgba'))) {
     console.log('1h. the start of day 1 (milestone 4a)');
     await send('Emulation.setDeviceMetricsOverride', { width: 570, height: 320, deviceScaleFactor: 1, mobile: false });
@@ -829,16 +853,16 @@ try {
           console.log('1k. the rulebook\'s pages (milestone 4d)');
           await rulebookPages();
         } else {
-          console.log('1k. SKIPPED: no reference pages in extracted/previews/m4d');
+          console.log('1k. SKIPPED: no reference pages in extracted/previews/m4e');
         }
       } else {
-        console.log('1j. SKIPPED: no reference rulebook in extracted/previews/m4d');
+        console.log('1j. SKIPPED: no reference rulebook in extracted/previews/m4e');
       }
     } else {
       console.log('1i. SKIPPED: no reference pause screen in extracted/previews/m4b');
     }
   } else {
-    console.log('1h. SKIPPED: no reference day start in extracted/previews/m4d');
+    console.log('1h. SKIPPED: no reference day start in extracted/previews/m4e');
   }
 
   if (PART === 'day') {

@@ -250,14 +250,19 @@ pub fn rulebook_page_mask(facts_xml: &str, rules: &str, confiscation: &str) -> S
 
 /// `PaperNav`: which pages a paper has, from its `PageMask` text (empty:
 /// every page). A page exists when its id occurs in the mask (a substring
-/// test). The transcript's page count is not modelled yet.
+/// test).
 pub struct Nav<'a> {
     pub paper: &'a PaperDef,
     pub mask: String,
+    /// The transcript's page count (`getTranscriptPageCount`).
+    pub page_limit: Option<usize>,
 }
 
 impl Nav<'_> {
     pub fn has_page(&self, index: usize) -> bool {
+        if self.page_limit.is_some_and(|n| index >= n) {
+            return false;
+        }
         if self.mask.is_empty() {
             return true;
         }
@@ -354,6 +359,26 @@ pub struct Placed {
     pub link: Option<String>,
 }
 
+/// The bulletin's seal (docs/fact-pictures.md, "Pictures named by the
+/// value"): the first cell of the Ministry of Admission's sheet at half
+/// strength.
+fn bulletin_emblem(gallery: &Gallery) -> Result<Picture, String> {
+    let xml = gallery.data.get("Emblems.xml").ok_or("Emblems.xml is missing from the pack")?;
+    let all = tags(xml);
+    let set = all.iter().find(|t| t.attr("id") == Some("MinistryOfAdmission")).ok_or("no MinistryOfAdmission in Emblems.xml")?;
+    let file = set.attr("file").unwrap_or("");
+    let (w, h) = set.attr("size").and_then(parse_point).ok_or("the seal has no size")?;
+    let sheet = &gallery.pictures[gallery.picture(file).ok_or_else(|| format!("{file} is missing from the pack"))?];
+    let mut out = Picture::filled(w as u32, h as u32, [0; 4]);
+    for y in 0..out.height.min(sheet.height) {
+        for x in 0..out.width.min(sheet.width) {
+            let [r, g, b, a] = sheet.texel(x, y);
+            out.set(x, y, [r, g, b, (a as u32 * 0x80 / 255) as u8]);
+        }
+    }
+    Ok(out)
+}
+
 /// The picture of a picture mark (`Mark.getImage` for a literal,
 /// `BoothEnv.getImage` for a fact whose value names a file), at the mark's
 /// `scale`: its index in the gallery. None for a text, for a fact with no
@@ -365,6 +390,9 @@ pub fn mark_picture(gallery: &mut Gallery, mark: &Mark, value: &dyn Fn(&str) -> 
         None => name.clone(),
         Some(fact) => value(fact).unwrap_or_default(),
     };
+    if file == crate::bulletin::EMBLEM {
+        return gallery.made_picture(&file, bulletin_emblem).map(Some);
+    }
     let Some(source) = gallery.picture(&format!("papers/{file}")) else { return Ok(None) };
     if (mark.scale - 1.0).abs() <= SCALE_EPSILON {
         return Ok(Some(source));
@@ -562,7 +590,7 @@ mod tests {
     #[test]
     fn nav_reads_the_mask_as_substrings() {
         let (papers, _) = read_papers(PAPERS);
-        let nav = Nav { paper: &papers[0], mask: "home-two-".into() };
+        let nav = Nav { paper: &papers[0], mask: "home-two-".into(), page_limit: None };
         assert!(nav.has_page(0) && !nav.has_page(1) && nav.has_page(2));
         assert_eq!(nav.next_index(0), Some(2));
         assert_eq!(nav.prev_index(2), Some(0));

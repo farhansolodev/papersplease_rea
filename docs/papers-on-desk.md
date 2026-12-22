@@ -204,8 +204,9 @@ Script: `scripts/checks/papers_on_desk_check.py` (see its README entry).
 
 ## Not studied
 
-- What the token list and `Bulletin/PageMask` are used for. (News articles
-  are now in `news-txt-format.md`.)
+- What the token list is used for. (`Bulletin/PageMask` was listed here: it
+  decides which pages the bulletin has, `page-layout.md`, as built in
+  milestone 4e, 2026-12-22. News articles are in `news-txt-format.md`.)
 - `AlltimeStats.awardAchievement` (out of scope).
 - `TravelerName.getFormatted` (the filer label) and the localization lookup.
 - Every caller of `addPaper` outside `BoothEnv` (calls by slot number are

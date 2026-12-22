@@ -14,7 +14,7 @@ step 16):
 | **4b** | The shutter switch and the pause screen (Escape, RESUME, the settings rows, MAIN MENU and its confirm box) | **Built 2026-11-26** (below), not yet tried by the user |
 | **4c** | The rulebook moves: docked, dragged closed and open, thrown, back to its dock, opened on its contents page, its sounds | **Built 2026-11-26** (below), not yet tried by the user |
 | **4d** | The rulebook's pages: links, page turns, every page of day 1 | **Built 2026-12-22** (below), not yet tried by the user |
-| 4e | The day's other papers at the start: the bulletin open on the desk, the transcript | Not started |
+| **4e** | The day's other papers at the start: the bulletin open on the desk, the transcript | **Built 2026-12-22** (below), not yet tried by the user |
 | 4f | The clock running, the stamp bar, stamping | Not started |
 | 5a, 5b | Travelers (milestone 5) | Not started |
 
@@ -890,12 +890,180 @@ booth, last. The bulletin and the transcript are not there yet (4e).
   place after its two small drags (the slide after letting go was
   forgotten); the clicks still hit, and the place was corrected.
 
-## Next: 4e
+## 4e: The plan (2026-12-22, written before building)
 
-The day's other papers at the start: the bulletin, open on the desk, and
-the transcript. Read first: `Booth.engine_onPapersAdded` again for both,
-`addBulletinForDay` (`papers-on-desk.md`), the bulletin's page mask and
-news renames (`News0` ..., `news-txt-format.md`), the reveals of papers that
-do not dock (`desk-movement.md`), which paper lies on top and takes the
-click (`desk-pictures.md`), and the transcript's page count. Then 4f (the
-clock running, the stamp bar, stamping).
+**Read first, whole functions:** `BoothEnv.addBulletinForDay`,
+`getTranscriptPageCount`, `getTranscriptFactPath`, `getLocalizedText`,
+`getRemappedFactId`; `BoothEngine.addNewEnvPapers`;
+`Booth.engine_onPapersAdded` again; `DeskItem.moveDepthToTop`,
+`startCustomDrag`, `startRevealAnim`; `Ent.orderChildToEnd`,
+`Trunk.treeReact`; `Settings.formatDate`; of the `Day` constructor the
+bulletin; of the `Paper` constructor the first half (the reveal, the
+closed picture).
+
+**What happens, by the code:**
+
+1. **Three papers on day 1**, made in the order of their names: Bulletin,
+   Rules, Transcript. Then the rulebook and after it the bulletin are moved
+   to the top, so the drawing order is transcript, rulebook, bulletin.
+2. **The bulletin lies open on the desk** (`ondesk:120,2`: its page at
+   (298, 2) in the booth). It has a dock too: dragged over the counter it
+   closes, and let go there it goes home (42, 170).
+3. **The transcript lies closed at its dock** (71, 171). Its one page has no
+   text until somebody speaks (milestone 5), and no link.
+4. **Which paper is on top.** Input asks the topmost paper first; the first
+   one under the pointer sets the cursor and takes the press. A pressed
+   paper goes to the top. The sound `paper-totop` plays only if it was on
+   top already, so grabbing a paper from below is silent.
+5. **The bulletin's pages on day 1**, from `Days.csv`: the notice, two
+   lessons (`passporttut`, `boothtut`) and the news, numbered 1/4 to 4/4.
+   - The notice's text is `BULLETIN0` inside the template
+     `bulletin_default` of `Text.xml`, with the date in the long form
+     (`1982.11.23`). `{SPLITHERE}` would cut it into two pages.
+   - The page also has the date again, the page number, and on the last
+     notice page the Ministry of Admission's seal at half strength.
+   - The news page has three headlines, each named by its place in the
+     day's list (`News0` to `News2`) and a divider after each.
+6. **The headlines** (`news-txt-format.md`): the day's own articles
+   (`FIRST_DAY`, two on day 1), sorted, then fillers drawn at random until
+   there are three ids. So on day 1 the third headline is one of four
+   filler words, by the seed.
+7. **The seed.** The game picks a master seed at its start; a new game plays
+   with the second story seed drawn from it (`run-and-seeds.md`). The port
+   does the same: random at each start, or `&seed=N` in the page address
+   (decided 2026-10-17). It decides only the third headline so far.
+
+Left out on purpose: the bulletin's return to its dock when the first
+traveler is called (milestone 5), criminals' photos (later days), the
+transcript's lines (milestone 5).
+
+**Checks planned:** unit tests (the table and tree readers, the sort, the
+seeds, the bulletin's facts); `boothscreen.py` with all three papers and
+new moves: the bulletin clicked from under the rulebook and read to its
+end, its dock, the transcript opened; the drawing order and every paper's
+place, page and state compared every frame; the news compared with
+`news.py` for many seeds; a new step 1l in the browser check.
+
+## 4e: How to try it
+
+From the project folder:
+
+```
+python -I scripts/build_web.py
+python -I scripts/serve.py 8080
+```
+
+Then open `http://localhost:8080/?page=day`, click "Click to start" and wait
+for the black card to fall (about 6 seconds). Then:
+
+1. **The bulletin lies open on the desk**: a white sheet, "Arstotzka,
+   Ministry of Admission, Official Bulletin", dated 1982.11.23, with a red
+   seal and "1/4" at the bottom.
+2. **Click its folded corner at the bottom right**: page 2 is about
+   passports, page 3 shows the booth, page 4 has three headlines. The
+   bottom left corner goes back.
+3. **Reload the page a few times and look at page 4**: the first two
+   headlines stay, the third changes between The Weather, Sports, Politics
+   and Entertainment. With `?page=day&seed=12345` in the address it is
+   always The Weather.
+4. **Drag the rulebook onto the desk**: it lies over the bulletin. Click the
+   bulletin's corner that still shows below it: the bulletin comes to the
+   front and turns.
+5. **Drag the bulletin over the counter and let go**: it closes and goes to
+   its slot, left on the console.
+6. **The transcript** is the speaker grille in the middle of the console:
+   drag it onto the desk and it opens as a pale blue sheet, "AUDIO
+   TRANSCRIPT", empty until somebody speaks (milestone 5).
+
+## 4e: What was built
+
+- `port/core/src/day_papers.rs` (new): the day's three papers, their drawing
+  order, who is asked about the pointer first, moving to the top.
+- `port/core/src/bulletin.rs` (new): what a day's bulletin says.
+  `news.rs`: the headlines, with the game's own sort. `days.rs`: the table
+  `Days.csv`. `tabtree.rs`: the indented text files. `seeds.rs`: from the
+  master seed to a day's generators. These read every story day; only day 1
+  is shown so far.
+- `booth_paper.rs`, `desk.rs`, `paper.rs`: a paper that starts open on the
+  desk, the `paper-totop` sound only from the top, renamed facts, the seal,
+  the transcript's page count.
+- `game.rs`, `port/web`, `index.html`: the master seed, random at each start
+  or `&seed=N`. The console's date and the bulletin's follow the player's
+  date format (read when the day starts).
+- The start pack: `Days.csv`, `News.txt`, `Emblems.xml`, two texts, 11
+  pictures.
+- `scripts/reference/daypapers.py` (new); `rulebook.py` made general
+  (`DeskBook`); `boothscreen.py`: 2,100 frames, eight new pictures, drawn on
+  several processor cores (15 s; one after another it had grown to minutes).
+- `port/core/tests/bulletin.rs` (new); the browser check's step 1l.
+
+## 4e: Decisions (mine, reversible)
+
+- **The tables are read from the game's files now, but day 1's rules stay a
+  constant** until milestone 5, which needs the carried-over rows too.
+- **The seed is not shown anywhere yet.** To repeat a run, give one in the
+  address.
+
+## 4e: Checks
+
+- `cargo test -p pp_core`: **119 unit tests** (5 new) and the earlier
+  screens still identical.
+- `tests/day.rs` against `boothscreen.py` (`extracted/previews/m4e`):
+  **2,100 frames** (new: all three papers in drawing order, each with its
+  place, placement, state, drag, shadow, page and page stack), **123 sound
+  starts**, **37 pictures** byte for byte. Passed at the first run.
+- `tests/bulletin.rs` against `daypapers.py`: **1,240 bulletins** (31 story
+  days, 40 master seeds, the three date formats): the pages, every text and
+  the headlines' names.
+- Three deliberate faults, one at a time, each caught: a paper that does not
+  rise, `paper-totop` on every press, an ordinary sort of the headlines
+  (day 2's two would change places).
+- The browser check in headless Edge, both parts at once: **both passed at
+  the first run** (3 min 9 s and 2 min 49 s). Step 1l: the bulletin clicked
+  from under the rulebook, read to its news page, and the rulebook brought
+  back to the top, each identical to the reference but for the cursor and
+  the blinking button. (After that run one line changed that only touches
+  days without a notice; the build was not made again.)
+- As before, the reference and the port come from the same reading of the
+  code. The headline choice, the seeds and the sort had been checked in
+  earlier steps; of these only the story seed was compared with the game.
+
+## 4e: Measurements
+
+- WebAssembly 26,618,070 bytes (32,082 more than 4d); start pack 2,239,136
+  bytes (101 files).
+
+## 4e: Findings (by the code; nothing compared with the game)
+
+- **Dates are written in the long form unless the short one is asked for**:
+  the notes had it the wrong way round (corrected the same day in its own
+  commit, `fact-values.md`). Day 1's bulletin says 1982.11.23, the console
+  82.11.23.
+- **Grabbing a paper that lies under another is silent**; only one already
+  on top makes the `paper-totop` sound.
+- **A day without a notice** (day 12 is one) has a bulletin that starts at
+  its news page.
+
+## 4e: Not tested
+
+- **By the user.** Against the running game.
+- By hand in the app's pane (it does not take drags, 4c and 4d).
+- The other days' bulletins on screen: only their texts were compared, and
+  their pages' pictures are not in the pack.
+- The bulletin with another date format on screen; Firefox; the sounds by
+  ear.
+
+## 4e: Dead ends and failures
+
+- The new bulletin test failed twice at first, neither time because of the
+  port's texts: the tests' own JSON reader did not decode `\n`, and the port
+  left out a fact that the game sets on days without a notice and nothing
+  shows. Both fixed.
+
+## Next: 4f
+
+The clock running, the stamp bar and stamping. Read first: the stamp bar and
+its two stamps (`StampBar`, `Stamp`; `booth-screen.md`, `desk-pictures.md`),
+what a stamp does to a page (`applyStampInk`), when the clock starts and how
+it moves (`ConsoleClock`, `days-csv-format.md` for `DURATION`), and which of
+these can be used before the first traveler stands at the booth.
