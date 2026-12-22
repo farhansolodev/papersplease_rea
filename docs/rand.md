@@ -120,7 +120,7 @@ numbers after construction, and the next 20 outputs. All seven lines were
 identical.
 
 ```powershell
-C:\tools\ghidra_12.1.4_PUBLIC\support\analyzeHeadless.bat decompiled\ghidra PapersPlease `
+C:\tools\ghidra_12.2_PUBLIC\support\analyzeHeadless.bat decompiled\ghidra PapersPlease `
   -process GameAssembly.dll -noanalysis -readOnly -scriptPath scripts\ghidra `
   -postScript EmulateRand.java 20 0 1 4146 -1 2147483647 -2147483648 123456789
 python -I scripts\reference\rand.py 20 0 1 4146 -1 2147483647 -2147483648 123456789

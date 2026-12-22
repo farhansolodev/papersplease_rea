@@ -14,6 +14,15 @@ below this header. "Tested" means it was actually run; otherwise write
 **Still broken / not tested:** be honest
 ```
 
+## 2026-12-22 Tool notes: Ghidra 12.2 and JDK 25
+
+**Changed:** `CLAUDE.md` ("Tooling state": JDK 25, Ghidra 12.2, the old PowerShell `JAVA_HOME` note removed), `docs/ghidra-workflow.md` (a "Version" paragraph; the commands; the Jython sentence), `docs/rand.md`, `docs/PROGRESS.md` (the tool's path).
+**Why:** the notes named Ghidra 12.1.4 and JDK 21, which are no longer on this machine. The user asked for the fix.
+**Tested how:** looked at the installed folders, both variables in both shells and `java -version`; ran Ghidra 12.2 read-only on a copy of the saved project (`DecompileFunctions.java` on `play.day.booth.Paper`, `EmulateRand.java`).
+**Result:** the project opens without a new analysis; 42 of 42 functions decompile, 27 with the same text as before, 15 arranged differently; the emulator's seven lines equal `rand.py`'s. The saved project itself was not touched; the copy was deleted.
+**Docs corrected:** the four above. Searched the tracked files for "12.1.4", "JDK 21", "jdk-21", "jre-21", "JAVA_HOME", "GHIDRA_INSTALL", "Jython".
+**Still broken / not tested:** the other Ghidra scripts and any run that saves, with 12.2; `ApplyIl2CppNames.java` and `ApplyIl2CppTypes.java` in particular.
+
 ## 2026-12-22 Milestone 4d: the rulebook's pages (step 19)
 
 **Changed:** new `port/core/src/{booth_paper,facts}.rs`. Edited: `port/core/src/{day,desk,paper,picture,lib}.rs` (clicks, fact pictures, `scale`), `port/core/tests/day.rs` (page and page stack per frame), `scripts/reference/{rulebook,boothscreen}.py`, `scripts/build_assets/build_pack.py` (22 pictures), `scripts/checks/web_offline_check.mjs` (step 1k; an optional part, `day` or `rest`; day references now in `m4d`), docs below. No download, no Ghidra run, no game launch.

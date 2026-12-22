@@ -63,21 +63,18 @@ Port my own copy of Papers, Please to run in the browser:
   on 2026-11-30). Its `reverse-engineer-anything` skill may still be
   installed for other projects: do not use it here. What was tried with it
   is at the end of `docs/ghidra-workflow.md`.
-- Node 24.21. JDK 21 at
-  `C:\Users\farha\AppData\Local\Programs\Eclipse Adoptium\jdk-21.0.6.7-hotspot`
+- Node 24.21. JDK 25 at
+  `C:\Program Files\Eclipse Adoptium\jdk-25.0.5.10002-hotspot`
   (`JAVA_HOME` points there).
-- Ghidra 12.1.4 is installed at `C:\tools\ghidra_12.1.4_PUBLIC`
-  (`GHIDRA_INSTALL_DIR` is set). `GameAssembly.dll` is analysed by running
+- Ghidra 12.2 is installed at `C:\tools\ghidra_12.2_PUBLIC`
+  (`GHIDRA_INSTALL_DIR` points there; it needs JDK 25 or newer). `GameAssembly.dll` is analysed by running
   its `analyzeHeadless` directly (`docs/ghidra-workflow.md`). The analysed
-  project is saved in `decompiled/ghidra/`; scripts are in
+  project (made with 12.1.4; 12.2 opens it) is saved in
+  `decompiled/ghidra/`; scripts are in
   `scripts/ghidra/`.
 - Il2CppDumper 6.7.46 is installed at `C:\tools\Il2CppDumper-6.7.46`. Its
   output for this game is in `dumps/il2cppdumper/`; see
   `docs/il2cpp-name-recovery.md`.
-- In Claude Code's PowerShell tool, `JAVA_HOME` resolves to
-  `C:\Program Files\Eclipse Adoptium\jre-21.0.4.7-hotspot` (a JRE), not the
-  JDK above. Ghidra runs fine regardless; call `javap` and `jar` by their
-  full JDK path.
 - Python 3.12 is installed and used for the helper scripts (run with
   `python -I`). Pillow 11.1.0 is installed for it; the face scripts
   (`scripts/reference/faces.py` and everything built on it) need it.

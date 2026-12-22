@@ -1391,7 +1391,7 @@ All gitignored. Nothing below is in git.
 | `extracted/unity/` | under 1 MB | Step 5b's dump of the Unity files: every scene, material and settings object as JSON, the four shaders' programs disassembled, `summary.txt` | `.venv\Scripts\python -I scripts\unity\scene_dump.py game\PapersPlease_Data extracted\unity` |
 | `extracted/autorun/` | 2 MB | The test player's folder: `auto.plan`, `auto.log`, copies of three `Player.log` runs, and scratch scripts from the fourth session (`show.sh` prints one decompiled function with the noise removed; `rand_uses2.py` lists functions matching a pattern; `log_step.py`; several experiments) | The logs: run the game as above (needs the go-ahead). The scratch scripts are conveniences, not needed |
 
-Outside the project: `C:\tools\Il2CppDumper-6.7.46`, `C:\tools\ghidra_12.1.4_PUBLIC`,
+Outside the project: `C:\tools\Il2CppDumper-6.7.46`, `C:\tools\ghidra_12.2_PUBLIC`,
 and `C:\Users\farha\.claude\CLAUDE.md` (lists those tool paths for every
 project).
 Ghidra also keeps a small cache in `C:\Users\farha\AppData\Local\ghidra\`.

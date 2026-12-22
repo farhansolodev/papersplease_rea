@@ -8,11 +8,25 @@ that was tried first, is not used in this project: with its default settings
 its Ghidra requests timed out after 5.5 minutes, and the full analysis takes
 about 16 (the record is under "Dead end" at the end of this doc).
 
+**Version.** The analysis, the names and `decompiled/all/` were made with
+Ghidra 12.1.4. Since then 12.2 has replaced it on this machine (noted
+2026-12-22) and the commands below name 12.2, which needs JDK 25 or newer
+(`JAVA_HOME` points to one). Checked with 12.2 that day, on a copy of the
+saved project: it opens read-only without a new analysis, the 42 functions
+of `play.day.booth.Paper` decompile (27 with
+the same text as in `decompiled/all/`; the other 15 differ, by the first
+lines of each difference in how branches are arranged and variables named;
+not compared in full), and
+`EmulateRand.java` gives the same numbers as `rand.py` for its seven seeds.
+The other scripts, and any run that saves changes, were not tried with 12.2.
+A save may convert the project so that an older Ghidra cannot open it: keep
+to `-readOnly`, or copy the project first.
+
 ## 1. Analyse once (done; about 16 minutes)
 
 ```powershell
 $env:GHIDRA_HEADLESS_MAXMEM = "6G"
-C:\tools\ghidra_12.1.4_PUBLIC\support\analyzeHeadless.bat decompiled\ghidra PapersPlease `
+C:\tools\ghidra_12.2_PUBLIC\support\analyzeHeadless.bat decompiled\ghidra PapersPlease `
   -import game\GameAssembly.dll
 ```
 
@@ -23,7 +37,7 @@ Ghidra logged two errors; see "Known analysis errors" below.
 ## 2. Apply the recovered names (done; 30 seconds)
 
 ```powershell
-C:\tools\ghidra_12.1.4_PUBLIC\support\analyzeHeadless.bat decompiled\ghidra PapersPlease `
+C:\tools\ghidra_12.2_PUBLIC\support\analyzeHeadless.bat decompiled\ghidra PapersPlease `
   -process GameAssembly.dll -noanalysis -scriptPath scripts\ghidra `
   -postScript ApplyIl2CppNames.java dumps\il2cppdumper\script.json
 ```
@@ -32,13 +46,13 @@ Result: 25,256 functions named (every unique method address), 1,846 of them
 were functions Ghidra had not found itself, 8,028 metadata labels and 10,106
 string-literal labels applied.
 
-Il2CppDumper's own Ghidra scripts are not used: they need Jython, which this
-Ghidra install does not have.
+Il2CppDumper's own Ghidra scripts are not used: they need Jython, which the
+Ghidra 12.1.4 install did not have (12.2 has it as an extension; not needed).
 
 ## 3. Load the data layouts and typed signatures (done; 1.4 minutes)
 
 ```powershell
-C:\tools\ghidra_12.1.4_PUBLIC\support\analyzeHeadless.bat decompiled\ghidra PapersPlease `
+C:\tools\ghidra_12.2_PUBLIC\support\analyzeHeadless.bat decompiled\ghidra PapersPlease `
   -process GameAssembly.dll -noanalysis -scriptPath scripts\ghidra `
   -postScript ApplyIl2CppTypes.java types dumps\il2cppdumper\il2cpp.h `
   -postScript ApplyIl2CppTypes.java signatures dumps\il2cppdumper\script.json
@@ -62,7 +76,7 @@ A copy of the project from before this step (names only, 478 MB) is in
 ## 4. Decompile functions on demand (a few seconds each)
 
 ```powershell
-C:\tools\ghidra_12.1.4_PUBLIC\support\analyzeHeadless.bat decompiled\ghidra PapersPlease `
+C:\tools\ghidra_12.2_PUBLIC\support\analyzeHeadless.bat decompiled\ghidra PapersPlease `
   -process GameAssembly.dll -noanalysis -readOnly -scriptPath scripts\ghidra `
   -postScript DecompileFunctions.java decompiled\out.c "play.day.BoothEngine$$"
 ```
@@ -193,7 +207,7 @@ Habits that paid off:
 
   ```powershell
   $env:PP_DECOMPILE_TIMEOUT = '2400'
-  C:\tools\ghidra_12.1.4_PUBLIC\support\analyzeHeadless.bat decompiled\ghidra PapersPlease `
+  C:\tools\ghidra_12.2_PUBLIC\support\analyzeHeadless.bat decompiled\ghidra PapersPlease `
     -process GameAssembly.dll -noanalysis -readOnly -scriptPath scripts\ghidra `
     -postScript DecompileFunctions.java decompiled\booth_ctor.c 0x1801b9100
   ```
